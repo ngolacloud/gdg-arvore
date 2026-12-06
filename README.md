@@ -190,6 +190,17 @@ túnel traz o IP de cada telemóvel no `X-Forwarded-For`, e o painel confia nele
 (`SEIVA_TRUST_FORWARDED_FOR=true`): cada pessoa aparece com o seu IP e a sua
 operadora.
 
+Provado neste portátil: o túnel abriu em 21 s, e pelo URL público a página da
+plateia respondeu, o `/api/v1/eu` deu o IP público real e a operadora, e um
+toque entrou na fila (202).
+
+**Esperar ~30 s antes de abrir o URL.** O nome `….trycloudflare.com` acabado
+de criar leva uns segundos a existir no DNS. Quem o abrir cedo demais recebe
+«não encontrado», e o resolvedor guarda essa resposta durante minutos. Foi o
+que aconteceu aqui: o DNS da Cloudflare já tinha o nome, e o deste portátil
+ainda dizia que não. Por isso, abrir o túnel e esperar um pouco antes de
+mostrar o QR.
+
 O túnel rápido da Cloudflare não precisa de conta, mas o URL muda cada vez que
 abre: abri-lo **antes** de mostrar o QR e não o fechar durante a palestra. O
 `provider` troca-se por `pinggy` (só precisa do `ssh`) ou `ngrok` sem mudar mais

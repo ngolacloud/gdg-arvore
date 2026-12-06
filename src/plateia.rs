@@ -76,21 +76,42 @@ const NOMES_CONHECIDOS: &[(u32, &str)] = &[
     (36881, "Multitel"),
     (17400, "MSTelcom"),
     (32717, "SNET"),
+    (37645, "ZAP (Finstar)"),
+    (37468, "Angola Cables"),
     (13335, "Cloudflare"),
 ];
 
-/// O nome curto de um sistema autónomo: o da tabela, senão a parte depois de
-/// « - » da descrição (a organização), com 32 caracteres no máximo.
+/// O nome curto de um sistema autónomo, com 32 caracteres no máximo: o da
+/// tabela; senão, o da descrição do iptoasn.com, que vem de duas formas:
+///
+/// - `PEGA - Organização` (RIPE, ARIN, APNIC): fica a organização;
+/// - `Nome - Nome`, o nome repetido e cortado (AFRINIC, e por isso quase todos
+///   os de Angola). O nome pode ter ele próprio « - » (`Finstar - Sociedade de
+///   Investimento…`): fica a primeira parte dele, a marca (`Finstar`).
 #[must_use]
 pub fn nome_curto(asn: u32, descricao: &str) -> String {
     if let Some((_, n)) = NOMES_CONHECIDOS.iter().find(|(a, _)| *a == asn) {
         return (*n).to_owned();
     }
-    let nome = match descricao.split_once(" - ") {
-        Some((_, org)) if !org.trim().is_empty() => org.trim(),
-        _ => descricao.trim(),
+    let d = descricao.trim();
+    let repetido = d.match_indices(" - ").find_map(|(i, _)| {
+        let (nome, resto) = (&d[..i], &d[i + 3..]);
+        let igual = !resto.is_empty() && (resto.starts_with(nome) || nome.starts_with(resto));
+        igual.then_some(nome)
+    });
+    let nome = match repetido {
+        Some(nome) => nome.split(" - ").next().unwrap_or(nome),
+        None => match d.split_once(" - ") {
+            Some((_, org)) if !org.trim().is_empty() => org,
+            _ => d,
+        },
     };
-    nome.chars().take(32).collect()
+    nome.trim()
+        .chars()
+        .take(32)
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
 }
 
 /// A tabela IP → operadora: intervalos ordenados, procurados por bissecção.
@@ -689,6 +710,27 @@ linha estragada\n\
             "Gtelecom Pty Ltd"
         );
         assert_eq!(nome_curto(1, "SÓ-UM-NOME"), "SÓ-UM-NOME");
+        // AFRINIC: o nome repetido e cortado, às vezes com « - » no próprio nome.
+        assert_eq!(nome_curto(36976, "Sonangol - Sonangol"), "Sonangol");
+        assert_eq!(
+            nome_curto(
+                9,
+                "Finstar - Sociedade de Investimento e Participacoes S.A - Finstar - Sociedade de Investimento e Participacoes S.A"
+            ),
+            "Finstar"
+        );
+        assert_eq!(
+            nome_curto(
+                329_782,
+                "Vertical Telecom - Prestação de Serviços, LDA - Vertical Telecom - Prestação de Serviços, LD"
+            ),
+            "Vertical Telecom"
+        );
+        assert_eq!(
+            nome_curto(328_509, "Speed Net Serviços, Lda - Speed Net Serviços, Lda"),
+            "Speed Net Serviços, Lda"
+        );
+        assert_eq!(nome_curto(37645, "Finstar - …"), "ZAP (Finstar)");
         assert_eq!(nome_curto(2, &"x".repeat(80)).len(), 32);
     }
 
