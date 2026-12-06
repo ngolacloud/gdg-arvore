@@ -1,0 +1,50 @@
+#cloud-config
+# First-boot configuration for gdg-arvore service VM.
+# Installs systemd service and starts it on boot.
+
+hostname: gdg-arvore
+fqdn: gdg-arvore.local
+package_update: false
+ssh_pwauth: false
+
+users:
+  - name: app
+    groups: [adm, sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys: []
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl enable gdg-arvore.service
+  - systemctl start gdg-arvore.service
+  - systemctl status gdg-arvore.service
+
+write_files:
+  - path: /etc/systemd/system/gdg-arvore.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=gdg-arvore Service
+      Documentation=http://localhost:8000/api/v1/health/live
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=simple
+      User=app
+      WorkingDirectory=/home/app
+      ExecStart=/usr/local/bin/gdg-arvore
+      Restart=on-failure
+      RestartSec=5
+      StandardOutput=journal
+      StandardError=journal
+      StandardInput=null
+
+      # Graceful shutdown
+      TimeoutStopSec=30s
+      KillMode=mixed
+      KillSignal=SIGTERM
+
+      [Install]
+      WantedBy=multi-user.target
