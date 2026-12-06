@@ -17,7 +17,7 @@
 # Build on bookworm so the glibc the binary links against matches the runtime
 # image (distroless/cc is debian12/bookworm, glibc 2.36). A plain `rust:*-slim`
 # now tracks trixie, whose newer glibc symbols would fail to resolve at runtime.
-FROM rust:1.90-slim-bookworm AS build
+FROM rust:1.100-slim-bookworm AS build
 WORKDIR /src
 # Cache dependencies: a manifest-only layer that only rebuilds when they change.
 # No `|| true`: a real dependency error must fail HERE, not hide until the next
