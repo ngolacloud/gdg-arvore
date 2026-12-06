@@ -139,8 +139,10 @@ const mudarTaxa = (passo) => {
 };
 async function rajada() {
   try {
-    await enviar("POST", "/api/v1/carga/rajada", { fator: 4, segundos: 10 });
-    timeline?.marcar("⚡ rajada ×4", "#ff9f1a");
+    // 30 s, não 10: o HPA lê o CPU por janelas de ~15 s e só reage à segunda;
+    // uma rajada curta acaba antes de ele a ver (medido no cluster kind).
+    await enviar("POST", "/api/v1/carga/rajada", { fator: 4, segundos: 30 });
+    timeline?.marcar("⚡ rajada ×4 · 30 s", "#ff9f1a");
     if (!carga()?.ativo) mudar("ativo", true);
   } catch {
     /* já avisado */
@@ -281,7 +283,7 @@ function controlos() {
       <span>Custo por pedido <output>${() => `${fmt(c().custo)} mil SHA-256`}</output></span>
       <input type="range" min="0" .max=${CUSTOS.length - 1} step="1" .value=${() => indice(CUSTOS, c().custo)}
         @input=${(e) => mudar("custo", Math.min(CUSTOS[+e.target.value], limites().custo_max), (n) => `custo ${n.custo}`)} />
-      <small>${() => (msServidor() > 0 ? `≈ ${fmt(msServidor(), 1)} ms por pedido no pod` : "")}</small>
+      <small>${() => (msServidor() > 0 ? `≈ ${fmt(msServidor(), 1)} ms dentro do pod (o trabalho e a espera pela vez)` : "")}</small>
     </label>
     ${() =>
       limites().embutido

@@ -376,11 +376,19 @@ agora · **O** obrigado · **E** recomeçar (volta à espera). Os tempos mudam c
 6. **O Pai Natal.** Dois minutos depois do primeiro toque, o trenó atravessa o
    ecrã e larga um presente para cada IP da sala. Nos telemóveis aparece o
    presente. (**P** para o chamar mais cedo.)
-7. **O HPA decide.** `make hpa`, e carregar em ⚡ Rajada (×4 durante 10 s).
-   `kubectl -n gdg get hpa,pods -w` mostra a subida. Com tráfego normal, o HPA
-   desce passados 30 s e os pods que saem aparecem «a drenar»: o festão pisca e
-   cai. O seiva tira a prontidão e espera 5 s antes de fechar, e a timeline fica
-   sem erros vermelhos.
+7. **O HPA decide.** `make hpa`, voltar a 1 réplica, pôr o gerador a
+   **30 pedidos/s** e carregar em ⚡ Rajada (×4 durante 30 s).
+   `kubectl -n gdg get hpa,pods -w` mostra a subida. Medido no cluster: o pod
+   fica a ~50 % de CPU (o alvo é 70 %), a rajada leva-o aos 100 %, e o HPA sobe
+   para 2 pods ~45 s depois de carregar no botão. Acabada a rajada, desce para
+   1 cerca de 2 minutos depois: o pod que sai aparece «a drenar», o festão pisca
+   e cai. O seiva tira a prontidão e espera 5 s antes de fechar, e a timeline
+   fica sem erros vermelhos.
+
+   **A taxa base conta.** A 40/s o pod fica a ~70 %, mesmo no alvo, e depois da
+   rajada o HPA não volta a 1. A 60/s um pod sozinho já passa do alvo, e o HPA
+   oscila entre 1 e 3. O HPA lê o CPU por janelas de ~15 s, por isso uma rajada
+   de 10 s acabava antes de ele a ver.
 8. **Obrigado.** **O** (ou espera-se pelo fim do Pai Natal).
 
 Teclas no painel: **Espaço** inicia/pausa · **↑/↓** taxa · **R** rajada ·
