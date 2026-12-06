@@ -35,7 +35,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tracing = "0.1"
 # O QR code da plateia, desenhado no servidor em SVG (sem JavaScript de fora).
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 # A base IP→operadora do iptoasn.com vem em .tsv.gz.
 flate2 = "1"
 
