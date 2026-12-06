@@ -75,9 +75,14 @@ hpa: ## Liga o HPA dos trabalhadores (precisa do metrics-server)
 # pod), e o túnel aponta para essa porta.
 PORTA_PAINEL ?= 18090
 
+# Enquanto o painel está aberto, o portátil não suspende (nem ao fechar a tampa):
+# uma suspensão pára o etcd, o apiserver morre e o cluster leva minutos a voltar.
+# Sem systemd (ou com INIBIR= na linha de comando), o port-forward corre sem isto.
+INIBIR ?= $(shell command -v systemd-inhibit >/dev/null 2>&1 && echo systemd-inhibit --what=sleep:idle:handle-lid-switch --who=gdg-arvore --why=palestra)
+
 .PHONY: painel
-painel: ## Abre o painel do cluster em http://127.0.0.1:$(PORTA_PAINEL)/ (fica a correr)
-	$(KUBECTL) -n gdg port-forward --address 127.0.0.1 svc/painel $(PORTA_PAINEL):8000
+painel: ## Abre o painel do cluster em http://127.0.0.1:$(PORTA_PAINEL)/ e impede a suspensão (fica a correr)
+	$(INIBIR) $(KUBECTL) -n gdg port-forward --address 127.0.0.1 svc/painel $(PORTA_PAINEL):8000
 
 .PHONY: publicar
 publicar: ## Publica o painel na Internet pelo kind: Gateway (precisa do `make painel` a correr)

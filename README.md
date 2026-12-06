@@ -169,6 +169,13 @@ O `make k8s` faz os passos 2 (sempre com `delonix build`), 5 e 6 de uma vez.
 make painel     # kubectl port-forward svc/painel → http://127.0.0.1:18090/ (fica a correr)
 ```
 
+**Enquanto o `make painel` corre, o portátil não suspende**, nem ao fechar a
+tampa (`systemd-inhibit`; `systemd-inhibit --list` mostra-o como
+`gdg-arvore`). Uma suspensão congela o etcd e o apiserver morre por timeout.
+Aconteceu aqui: o portátil suspendeu 15 minutos, e o cluster demorou a voltar
+sozinho, com o controller-manager e o scheduler reiniciados. `make painel
+INIBIR=` desliga esta protecção.
+
 O Delonix corre o kind **sem root**: do cluster, só a API é publicada no
 portátil (`127.0.0.1:36443`), e o IP do nó não se alcança daqui. Por isso o
 NodePort `30090` não serve, e o painel abre-se com `port-forward`. A porta é
