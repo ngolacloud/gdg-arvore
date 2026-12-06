@@ -9,8 +9,8 @@ help: ## List the targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 .PHONY: dev
-dev: ## Run the service locally (reads .env if present)
-	cargo run
+dev: ## Corre a app na máquina (modo tudo), a servir a página do disco
+	PORT=$(PORT) WEB_DIR=web cargo run
 
 .PHONY: check
 check: ## Format check, lint and test — what CI runs
@@ -31,7 +31,7 @@ image: ## Build the container image with Delonix
 	delonix build -t $(IMAGE) .
 
 .PHONY: up
-up: ## Bring the whole stack up (app + redis + rabbitmq)
+up: ## Sobe a app num contentor (modo tudo)
 	docker compose up -d --build
 
 .PHONY: down
@@ -45,3 +45,45 @@ scan: ## Run a SonarQube scan (needs the quality profile up)
 .PHONY: smoke
 smoke: ## Smoke-test a running instance
 	./scripts/smoke.sh http://localhost:$(PORT)
+
+CLUSTER ?= gdg
+# Sempre com o contexto explícito: o `cluster create` muda o contexto actual, e
+# outro cluster na máquina não deve receber estes manifestos por engano.
+KUBECTL ?= kubectl --context delonix-$(CLUSTER)
+
+.PHONY: asn
+asn: ## Descarrega a base IP→operadora (iptoasn.com, domínio público) para dados/
+	curl -fSLo dados/ip2asn-combined.tsv.gz https://iptoasn.com/data/ip2asn-combined.tsv.gz
+
+.PHONY: cluster
+cluster: ## Cria o cluster k8s local pelo kind: KubernetesCluster (versão fixada)
+	delonix cluster apply -f deploy/delonix/cluster.yaml
+
+.PHONY: k8s
+k8s: image ## Carrega a imagem no cluster e aplica deploy/k8s
+	delonix cluster load --name $(CLUSTER) $(IMAGE)
+	$(KUBECTL) apply -k deploy/k8s
+	$(KUBECTL) -n gdg rollout restart deploy/painel deploy/arvore sts/cliente
+	$(KUBECTL) -n gdg rollout status deploy/arvore
+
+.PHONY: hpa
+hpa: ## Liga o HPA dos trabalhadores (precisa do metrics-server)
+	$(KUBECTL) apply -f deploy/k8s/hpa.yaml
+
+# O delonix corre o kind sem root: o IP do nó não se alcança do portátil, só a
+# API. O painel chega-se por port-forward (uma réplica, por isso é o mesmo
+# pod), e o túnel aponta para essa porta.
+PORTA_PAINEL ?= 18090
+
+.PHONY: painel
+painel: ## Abre o painel do cluster em http://127.0.0.1:$(PORTA_PAINEL)/ (fica a correr)
+	$(KUBECTL) -n gdg port-forward --address 127.0.0.1 svc/painel $(PORTA_PAINEL):8000
+
+.PHONY: publicar
+publicar: ## Publica o painel na Internet pelo kind: Gateway (precisa do `make painel` a correr)
+	delonix stack apply -f deploy/delonix/publicar.yaml
+	delonix get gateways
+
+.PHONY: despublicar
+despublicar: ## Fecha o túnel do `make publicar`
+	delonix delete gateways gdg-arvore-publico

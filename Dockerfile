@@ -40,6 +40,9 @@ RUN cp "target/release/gdg-arvore" /usr/local/bin/gdg-arvore
 # owns nothing in the image and writes only to the manifest's tmpfs.
 FROM gcr.io/distroless/cc-debian12:nonroot
 COPY --from=build /usr/local/bin/gdg-arvore /usr/local/bin/gdg-arvore
+# A base IP→operadora (iptoasn.com, domínio público), se `make asn` a descarregou;
+# sem ela as operadoras ficam «desconhecida». O binário procura-a aqui.
+COPY dados/ /usr/local/share/gdg-arvore/
 ENV APP_ENV=production LOG_LEVEL=info
 EXPOSE 8000
 # The runtime probes liveness; readiness is for the load balancer. distroless

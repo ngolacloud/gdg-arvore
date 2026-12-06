@@ -1,23 +1,20 @@
-# ADR 0001 — Hexagonal structure with the direction enforced as a test
+# ADR 0001 — Um binário, quatro modos, núcleo puro
 
-## Status
-Accepted.
+## Estado
+Aceite.
 
-## Context
-A reference service should be easy to grow without the business rules slowly
-acquiring dependencies on HTTP, a database driver, or a telemetry SDK. Comments
-and good intentions do not hold that line over time.
+## Contexto
+A demonstração precisa de três papéis no cluster (quem serve, quem agrega,
+quem dispara) e de correr numa máquina sem cluster. Três imagens seriam três
+builds e três versões a manter em passo, na véspera de uma palestra.
 
-## Decision
-Put the use cases in `notes` with two ports (`Store`, `Publisher`) and nothing
-else. Everything technological is an adapter at the edge, wired only in
-`main.rs`. Caching and tracing are decorators that wrap the use cases from the
-outside (`cache::CachedNotes`, `telemetry::TracedNotes`), so `notes` imports
-neither. Encode the allowed directions in `tests/architecture.rs` so a wrong-way
-import fails `cargo test`, not a review.
+## Decisão
+Uma imagem, um binário; `MODO` escolhe o papel (`trabalhador`, `painel`,
+`cliente`, `tudo`). A lógica pura (o trabalho, a origem, os recursos do cgroup)
+fica num núcleo sem HTTP nem runtime, e `tests/arquitectura.rs` impede-o de
+ganhar essas dependências. A composição de cada modo vive só em `main.rs`.
 
-## Consequences
-Swapping the in-memory store for a database, or adding a second transport, is a
-new adapter and a line in `main.rs` — the use cases and their tests do not move.
-The cost is a little ceremony (a trait per port); the architecture test keeps it
-honest.
+## Consequências
+- `delonix build` uma vez; o mesmo `gdg-arvore:dev` em todos os manifests.
+- O modo `tudo` prova o caminho inteiro sem cluster.
+- Um módulo novo tem de entrar nas regras do teste de arquitectura.

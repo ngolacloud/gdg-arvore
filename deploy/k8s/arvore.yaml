@@ -1,0 +1,94 @@
+# Os trabalhadores: o contentor cuja carga se explora e que se escala.
+#
+#   kubectl -n gdg scale deploy/arvore --replicas=3     # escala à mão
+#   kubectl -n gdg apply -f deploy/k8s/hpa.yaml          # ou deixa o HPA decidir
+#
+# O tecto de CPU é BAIXO de propósito (250m): um pod satura a ~100 pedidos/s com o
+# custo por omissão, e vê-se a latência subir e o «travado» (throttling do cgroup)
+# no painel antes de escalar. Pedido = tecto, para o HPA medir a percentagem
+# contra o tecto real.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: arvore
+  labels:
+    app: arvore
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: arvore
+  template:
+    metadata:
+      labels:
+        app: arvore
+    spec:
+      # O seiva drena 5 s com a sonda de prontidão a 503 antes de fechar; folga
+      # para os pedidos em curso acabarem.
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: arvore
+          image: gdg-arvore:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: MODO
+              value: trabalhador
+            - name: PORT
+              value: "8000"
+            - name: APP_ENV
+              value: production
+            - name: RELATO_URL
+              value: http://painel:8000
+            - name: SEIVA_SHUTDOWN_DRAIN_SECS
+              value: "5"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          resources:
+            requests:
+              cpu: 250m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 2
+            failureThreshold: 1
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+# Só dentro do cluster: os pods `cliente` e a fila do painel disparam contra
+# este nome. A plateia não chega aqui directamente; entra pelo painel, que a
+# admite e enfileira.
+apiVersion: v1
+kind: Service
+metadata:
+  name: arvore
+spec:
+  selector:
+    app: arvore
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

@@ -1,25 +1,29 @@
-# Notes for automated agents
+# Notas para agentes automáticos
 
-This is a Rust (axum + tokio) JSON-API service. Build and verify with:
+Rust (seiva 0.2.6 + axum 0.8) no backend e dxjs v1.5.0 sem build no frontend.
+Construir e verificar:
 
 ```sh
 cargo build
 make check            # fmt --check, clippy -D warnings, cargo test
 ```
 
-Everything is offline: tests use in-process fakes for Redis and RabbitMQ, so no
-container or broker is required.
+Tudo corre offline: os testes chamam o router com `oneshot`, sem porta nem rede.
 
-Ground rules before you change anything:
+Regras antes de mudar alguma coisa:
 
-- **The route contract is a test.** If you add/remove an HTTP route, update
-  `api/openapi.yaml` to match or `tests/openapi.rs` fails.
-- **The dependency direction is a test.** `notes` must not import the transport,
-  a framework, or a storage/cache/messaging adapter; `tests/architecture.rs`
-  enforces it. See `ARCHITECTURE.md`.
-- **Secrets never get logged.** Read them from the environment; log sensitive
-  values through `logging::redact`.
-- **The broker glue is behind the `amqp` feature.** Keep testable logic out of
-  the feature so `cargo test` stays broker-free.
-- **Composition happens only in `main.rs`.** Add a port as a trait next to the
-  code that needs it, put its adapter in its own module, wire it in `main`.
+- **A origem de um pedido é o IP do cliente** (ADR 0002). Não reintroduzir um
+  parâmetro ou cabeçalho que deixe o cliente dizer de onde vem; o
+  `X-Forwarded-For` só conta com `SEIVA_TRUST_FORWARDED_FOR`.
+- **A direcção das dependências é um teste** (`tests/arquitectura.rs`): o
+  núcleo (`trabalho`, `recursos`) não importa HTTP, seiva nem tokio. Ver
+  `ARCHITECTURE.md`.
+- **As rotas da app vão dentro das camadas do seiva**: `router_with_modules`,
+  nunca `.merge` depois.
+- **A página corre sob `script-src 'self'`**: nada de `eval`, `innerHTML` de
+  dados, handlers inline nem atributos `style`. O dxjs liga eventos com `@evento`
+  e o texto entra por `textContent`. Cores calculadas vão por CSSOM
+  (`el.style.x = …` num `ref`).
+- **Um ficheiro novo em `web/`** tem de entrar em `web::FICHEIROS`, senão não é
+  servido.
+- **A composição acontece só em `main.rs`.**

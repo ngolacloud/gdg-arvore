@@ -1,0 +1,16 @@
+# A imagem da app, construída pelo Delonix a partir do Delonixfile — sem Docker.
+#
+#   delonix stack apply -f deploy/delonix/imagem.yaml
+#   delonix images | grep gdg-arvore
+#
+# É a mesma imagem para o modo `tudo` (delonix-manifest.yaml) e para o cluster
+# (deploy/k8s/): o papel escolhe-se com a variável MODO.
+apiVersion: delonix.io/v1
+kind: Image
+metadata:
+  name: gdg-arvore
+spec:
+  build:
+    context: .
+    file: Delonixfile
+    tag: gdg-arvore:dev

@@ -1,6 +1,6 @@
-# The project manifest. `cargo build` / `cargo test` work from here with no
-# edits. The empty [workspace] table makes this project its OWN workspace, so
-# it never tries to attach to a parent one when nested inside another checkout.
+# O manifesto do projecto. `cargo build` / `cargo test` funcionam daqui sem
+# edições. A tabela [workspace] vazia faz deste projecto o SEU workspace, para
+# nunca se colar a um workspace pai quando vive dentro de outro checkout.
 [workspace]
 
 [package]
@@ -8,11 +8,11 @@ name = "gdg-arvore"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.90"
-description = "A JSON-API reference service (axum + tokio)."
+description = "A árvore de pedidos: a carga de um contentor e a escala horizontal no k8s, em seiva + dxjs."
 publish = false
 
-# The binary keeps the project name (hyphens allowed); the library carries the
-# module name (underscores) so `use gdg_arvore::…` works in tests and main.
+# O binário fica com o nome do projecto (com hífen); a biblioteca leva o nome de
+# módulo (com sublinhado), para `use gdg_arvore::…` nos testes e no main.
 [lib]
 name = "gdg_arvore"
 path = "src/lib.rs"
@@ -21,36 +21,27 @@ path = "src/lib.rs"
 name = "gdg-arvore"
 path = "src/main.rs"
 
-[features]
-# `amqp` wires the real RabbitMQ broker glue (lapin). It is OFF by default so a
-# plain `cargo build` / `cargo test` never needs a broker or the broker crate:
-# the messaging queue/worker/consumer logic is transport-agnostic and is always
-# compiled and tested with in-process fakes. Build the image with it to publish
-# and consume for real:  cargo build --release --features amqp
-default = []
-amqp = ["dep:lapin", "dep:futures-util"]
-
 [dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync", "io-util"] }
-axum = "0.7"
-tower = "0.5"
+# O seiva dá o ciclo de vida do serviço (bind, saúde, drain no SIGTERM) e as
+# camadas HTTP (request-id, cabeçalhos de segurança, limites).
+seiva-server = "0.2.6"
+seiva-http = "0.2.6"
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync", "fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-chrono = { version = "0.4", features = ["serde"] }
-hmac = "0.12"
 sha2 = "0.10"
-base64 = "0.22"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
-async-trait = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
-# Real RabbitMQ transport, only with `--features amqp`.
-lapin = { version = "2", optional = true }
-futures-util = { version = "0.3", optional = true }
+# O QR code da plateia, desenhado no servidor em SVG (sem JavaScript de fora).
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+# A base IP→operadora do iptoasn.com vem em .tsv.gz.
+flate2 = "1"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+http-body-util = "0.1"
 
 [profile.release]
 strip = true

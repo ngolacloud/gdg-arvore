@@ -1,20 +1,28 @@
 #!/bin/sh
-# Smoke test against a RUNNING instance: health, the example capability, and
-# the error shape. Exits non-zero on the first failure.
+# Smoke test contra uma instância A CORRER (modo tudo, ou o painel + um
+# trabalhador): saúde, um pedido, a carga, as páginas, um toque da plateia e o
+# QR code. Pára na primeira falha.
 #   ./scripts/smoke.sh http://localhost:8000
 set -eu
 BASE="${1:-http://localhost:8000}"
-fail() { echo "smoke: FAIL — $*" >&2; exit 1; }
+fail() { echo "smoke: FALHOU — $*" >&2; exit 1; }
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
-[ "$(code "$BASE/api/v1/health/live")" = 200 ] || fail "live is not 200"
-[ "$(code "$BASE/api/v1/health/ready")" = 200 ] || fail "ready is not 200"
-created=$(curl -sf -X POST "$BASE/api/v1/notes" -H 'Content-Type: application/json' \
-  -d '{"title":"smoke","body":"created by scripts/smoke.sh"}') || fail "create failed"
-id=$(printf '%s' "$created" | sed -n 's/.*"id" *: *"\([0-9a-zA-Z-]*\)".*/\1/p')
-[ -n "$id" ] || fail "no id in $created"
-[ "$(code "$BASE/api/v1/notes/$id")" = 200 ] || fail "created note not found"
-[ "$(code -X POST "$BASE/api/v1/notes" -H 'Content-Type: application/json' -d '{"title":""}')" = 422 ] \
-  || fail "invalid input not refused with 422"
-[ "$(code "$BASE/api/v1/notes/does-not-exist")" = 404 ] || fail "missing note not 404"
+[ "$(code "$BASE/health/live")" = 200 ] || fail "live não é 200"
+[ "$(code "$BASE/health/ready")" = 200 ] || fail "ready não é 200"
+resposta=$(curl -sf "$BASE/api/v1/pedido?custo=1") || fail "o pedido falhou"
+printf '%s' "$resposta" | grep -q '"origem":"' || fail "sem origem em $resposta"
+[ "$(code "$BASE/api/v1/pedido?custo=nada")" = 400 ] || fail "custo inválido não deu 400"
+[ "$(code "$BASE/api/v1/carga")" = 200 ] || fail "carga não é 200"
+[ "$(code -X PUT "$BASE/api/v1/carga" -H 'Content-Type: application/json' \
+  -d '{"ativo":true,"taxa":999999,"custo":1,"origens":1,"assimetria":0}')" = 422 ] \
+  || fail "taxa absurda não foi recusada com 422"
+curl -sfI "$BASE/" | grep -qi "content-security-policy: default-src 'none'; script-src 'self'" \
+  || fail "a página não leva o CSP"
+[ "$(code "$BASE/plateia")" = 200 ] || fail "a página da plateia não é 200"
+[ "$(code -X POST "$BASE/api/v1/toque" -H 'x-dispositivo: smoke')" = 202 ] \
+  || fail "um toque da plateia não entrou na fila (202)"
+curl -sf "$BASE/api/v1/espectaculo" | grep -q '"fase":"' || fail "sem fase do palco"
+curl -sf "$BASE/api/v1/qr.svg?texto=http%3A%2F%2Fx%2Fplateia" | grep -q '<svg' \
+  || fail "o QR code não é SVG"
 echo "smoke: OK ($BASE)"

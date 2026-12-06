@@ -1,25 +1,50 @@
-//! gdg-arvore — a JSON-API reference service.
+//! gdg-arvore — a árvore de pedidos.
 //!
-//! The crate is a library plus a thin binary (`src/main.rs` is the composition
-//! root). Keeping the logic in the library is what lets the integration tests
-//! under `tests/` drive the same code the binary runs.
+//! Uma app para explorar a carga de um contentor num cluster Kubernetes e o
+//! efeito de o escalar horizontalmente. O mesmo binário corre em quatro modos
+//! ([`config::Modo`]):
 //!
-//! # The dependency direction (enforced by `tests/architecture.rs`)
+//! - **trabalhador** — responde a `GET /api/v1/pedido` gastando CPU de propósito
+//!   ([`trabalho`]) e relata ao painel, quatro vezes por segundo, quantos pedidos
+//!   serviu por origem e quanto CPU gastou ([`relato`], [`recursos`]);
+//! - **painel** — junta os relatos de todos os pods ([`painel`]), guarda a carga
+//!   pedida pelo operador ([`gerador`]) e serve a página dxjs ([`web`]) que
+//!   desenha a árvore em tempo real por SSE;
+//! - **cliente** — dispara pedidos com o IP do seu pod, à taxa que o painel lhe
+//!   dá ([`cliente`]); cada pod do StatefulSet `cliente` é um ramo da árvore;
+//! - **tudo** — trabalhador e painel no mesmo processo, para correr na máquina
+//!   sem cluster; a carga sai de vários endereços de loopback.
 //!
-//! The use cases (`notes`) know their ports (`Store`, `Publisher`) and nothing
-//! else — not HTTP, not telemetry, not a storage or cache technology. Adapters
-//! (`memstore`, `webhook`, `cache`, `messaging`) implement the ports. The
-//! transport (`httpapi`) reaches the use cases through a trait, never a
-//! concrete adapter. The cache and tracing wrap the use cases from the OUTSIDE
-//! (`cache::CachedNotes`, `telemetry::TracedNotes`), so `notes` imports neither.
+//! A plateia entra pelo QR code: a página `/plateia` tem um botão que dispara
+//! um número sorteado de toques. O painel admite-os até um tecto, guarda-os
+//! numa fila e despacha-os aos trabalhadores ao ritmo que eles aguentam
+//! ([`entrada`]); sabe de que aparelho e de que operadora vêm ([`plateia`]).
+//!
+//! **A origem de um pedido é o IP do cliente** ([`trabalho::origem_do_pedido`]).
+//!
+//! # A direcção das dependências (verificada por `tests/arquitectura.rs`)
+//!
+//! O núcleo (`trabalho`, `recursos`) não conhece HTTP nem o seiva: é lógica
+//! pura, testável sem porta nem relógio. O transporte (`httpapi`) e a
+//! composição (`main.rs`) são os únicos que montam rotas e servem.
 
-pub mod cache;
+pub mod cliente;
 pub mod config;
-pub mod health;
+pub mod entrada;
+pub mod gerador;
 pub mod httpapi;
-pub mod logging;
-pub mod memstore;
-pub mod messaging;
-pub mod notes;
-pub mod telemetry;
-pub mod webhook;
+pub mod painel;
+pub mod plateia;
+pub mod recursos;
+pub mod relato;
+pub mod trabalho;
+pub mod web;
+
+/// Milissegundos desde a época Unix, para carimbar relatos e quadros.
+#[must_use]
+pub fn agora_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}

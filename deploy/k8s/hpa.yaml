@@ -1,0 +1,40 @@
+# O terceiro acto: em vez de `kubectl scale`, o HPA decide. Precisa do
+# metrics-server no cluster (ver o README: «HPA»).
+#
+#   kubectl -n gdg apply -f deploy/k8s/hpa.yaml
+#   kubectl -n gdg get hpa arvore -w
+#
+# Afinado para palco: sobe logo (sem janela de estabilização) e desce ao fim de
+# 30 s em vez dos 5 min por omissão, para a descida caber na palestra.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: arvore
+  namespace: gdg
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: arvore
+  minReplicas: 1
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 15
+    scaleDown:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 15

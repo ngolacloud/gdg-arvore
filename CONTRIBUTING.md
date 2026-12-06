@@ -1,36 +1,34 @@
-# Contributing
+# Contribuir
 
-## The loop
+## O ciclo
 
 ```sh
 make check        # cargo fmt --check + cargo clippy -D warnings + cargo test
+make dev          # a app na máquina, a servir web/ do disco
 ```
 
-Everything runs offline: the tests use in-process fakes for Redis and RabbitMQ,
-so no service has to be up. `make check` is exactly what CI runs.
+`make check` é exactamente o que a CI corre (`.github/workflows/ci.yml` e
+`.gitlab-ci.yml`, iguais).
 
-## Rules that are tests
+## Regras que são testes
 
-- **The contract** — add or remove a route and `tests/openapi.rs` fails until
-  `api/openapi.yaml` matches. Update both together.
-- **The dependency direction** — `tests/architecture.rs` fails if `notes`
-  reaches for the transport, a framework, or a storage/cache/messaging adapter,
-  or if an adapter calls the transport. See `ARCHITECTURE.md`.
+- **A direcção das dependências:** `tests/arquitectura.rs` falha se o núcleo
+  importar HTTP, seiva ou tokio, se um módulo de domínio importar o transporte,
+  ou se aparecer um módulo novo fora das regras. Ver `ARCHITECTURE.md`.
+- **A API:** `tests/api.rs` monta as rotas dentro das camadas do seiva e prova
+  a origem por IP, o tecto do custo, o CSP da página, a chave do painel, a
+  repartição pelos clientes e o arranque do SSE.
 
-## Commit messages
+## Mensagens de commit
 
-This project follows [Conventional Commits](https://www.conventionalcommits.org):
-`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, with a `!` or a
-`BREAKING CHANGE:` footer for anything that breaks the API. The CI is the same
-gate on GitHub and GitLab (`.github/workflows/ci.yml` and `.gitlab-ci.yml`):
-`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`.
+[Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`,
+`docs:`, `refactor:`, `test:`, `chore:`; `!` ou `BREAKING CHANGE:` quando a API
+muda.
 
-## Conventions
+## Convenções
 
-- Keep business rules in `notes`; keep HTTP concerns in `httpapi`.
-- A new port is a trait in the module that needs it; its adapter lives in its
-  own module and is wired only in `main.rs`.
-- Secrets are read from the environment, never logged — log through
-  `logging::redact` for anything that might be sensitive.
-- The broker glue is behind the `amqp` feature; keep unit-testable logic out of
-  it so the default test lane stays broker-free.
+- A lógica pura vai para o núcleo; o que fala HTTP fica em `httpapi`, `relato`
+  e `cliente`.
+- O frontend não tem build: ES modules servidos tal como estão. Depois de
+  mexer, `node --check web/*.js` e uma vista no browser (a consola tem de ficar
+  sem erros de CSP).

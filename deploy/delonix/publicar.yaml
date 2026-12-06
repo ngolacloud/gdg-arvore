@@ -1,0 +1,24 @@
+# Põe o painel na Internet por um túnel de SAÍDA: sem IP público, sem abrir
+# portas no router, sem certificado para gerir — o fornecedor serve HTTPS com o
+# seu. O URL público é o que vai para o QR code da plateia.
+#
+#   make painel                                     # noutro terminal: o port-forward
+#   delonix stack apply -f deploy/delonix/publicar.yaml
+#   delonix get gateways                            # o URL público
+#   delonix delete gateways gdg-arvore-publico      # fechar no fim
+#
+# O túnel liga-se a 127.0.0.1:18090, a porta do `make painel`
+# (kubectl port-forward svc/painel). O fornecedor junta o IP de cada telemóvel
+# no X-Forwarded-For, e o painel confia nele (SEIVA_TRUST_FORWARDED_FOR=true).
+#
+# Como está: um túnel RÁPIDO da Cloudflare (precisa do `cloudflared` no PATH),
+# sem conta, com um https://<palavras>.trycloudflare.com que muda cada vez que
+# abre. Abrir ANTES de mostrar o QR, e não o fechar durante a palestra.
+apiVersion: delonix.io/v1
+kind: Gateway
+metadata:
+  name: gdg-arvore-publico
+spec:
+  # cloudflare | pinggy (só precisa do ssh, sem conta) | ngrok (precisa do agente)
+  provider: cloudflare
+  localPort: 18090

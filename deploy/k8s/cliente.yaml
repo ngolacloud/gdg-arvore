@@ -1,0 +1,86 @@
+# Os clientes: cada pod é UM IP, logo um ramo da árvore. O painel reparte a taxa
+# pedida entre eles pelo ordinal (o `cliente-0` pede mais), por isso a árvore
+# cresce desigual, como cresce com utilizadores reais.
+#
+#   kubectl -n gdg scale sts/cliente --replicas=8      # mais IPs, mais ramos
+#
+# StatefulSet (e não Deployment) por causa do ordinal estável no nome do pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: cliente
+spec:
+  clusterIP: None
+  selector:
+    app: cliente
+  ports:
+    - name: http
+      port: 8000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cliente
+  labels:
+    app: cliente
+spec:
+  serviceName: cliente
+  replicas: 6
+  # Arrancam todos juntos, em vez de um de cada vez.
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: cliente
+  template:
+    metadata:
+      labels:
+        app: cliente
+    spec:
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: cliente
+          image: gdg-arvore:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: MODO
+              value: cliente
+            - name: PORT
+              value: "8000"
+            - name: APP_ENV
+              value: production
+            - name: ALVO_URL
+              value: http://arvore:8000
+            - name: RELATO_URL
+              value: http://painel:8000
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

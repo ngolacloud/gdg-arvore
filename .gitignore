@@ -3,3 +3,6 @@
 *.log
 .env
 .DS_Store
+# A base de operadoras é descarregada (`make asn`), não versionada.
+/dados/*
+!/dados/.gitkeep

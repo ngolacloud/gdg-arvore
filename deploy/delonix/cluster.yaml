@@ -1,0 +1,32 @@
+# O cluster Kubernetes da demonstração: local, em contentores, sem Docker e sem
+# o binário `kind`.
+#
+#   delonix cluster apply -f deploy/delonix/cluster.yaml
+#   delonix cluster health gdg
+#
+# A versão vai FIXADA (k8sVersion) e é a mesma da imagem do nó. Sem ela, o
+# kubeadm pergunta à Internet qual é a última patch e descarrega o control-plane
+# outra vez, ignorando o que a imagem já traz: numa rede lenta, mais de 25 min.
+# Com ela, o cluster nasce do que já está no disco.
+#
+# O `delonix cluster create --name gdg` faz um cluster igual sem ficheiro, mas
+# sem a versão fixada.
+apiVersion: delonix.io/v1
+kind: KubernetesCluster
+metadata:
+  name: gdg
+spec:
+  mode: kind
+  k8sVersion: "1.37.0"
+  podSubnet: 10.244.0.0/16
+  serviceSubnet: 10.96.0.0/12
+  cni: default
+  controlPlane:
+    replicas: 1
+  workers:
+    replicas: 0
+  kind:
+    # Fixada por digest: uma tag móvel tornaria o cluster irreprodutível.
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    # A API publicada em 127.0.0.1; é a única porta do cluster que o portátil vê.
+    apiServerPort: 36443

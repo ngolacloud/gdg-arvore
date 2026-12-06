@@ -1,0 +1,120 @@
+# O painel: junta os relatos, guarda a carga pedida, serve as páginas e é a
+# porta de entrada da plateia (POST /api/v1/toque → fila → Service `arvore`).
+# UMA réplica: o estado da árvore e a fila vivem em memória neste pod.
+#
+#   make painel, e http://127.0.0.1:18090/   o painel (o ecrã do apresentador)
+#   http://127.0.0.1:18090/plateia            a página do QR code
+#
+# Com o delonix (kind sem root) o IP do nó não se alcança do portátil, por isso
+# o NodePort 30090 só serve num cluster onde o nó esteja à vista.
+#
+# A plateia chega por um túnel (cloudflared) ou pela rede da sala; ver o README,
+# «A plateia». Com o túnel, o IP de cada telemóvel vem no X-Forwarded-For, e por
+# isso SEIVA_TRUST_FORWARDED_FOR=true.
+#
+# Para a carga só poder ser mudada por quem tem a chave:
+#   kubectl -n gdg create secret generic painel --from-literal=CHAVE_PAINEL=<segredo>
+#   e abrir http://127.0.0.1:18090/?chave=<segredo>
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: painel
+  labels:
+    app: painel
+spec:
+  replicas: 1
+  # Recreate: dois painéis ao mesmo tempo dividiriam os relatos entre si.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: painel
+  template:
+    metadata:
+      labels:
+        app: painel
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: painel
+          image: gdg-arvore:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: MODO
+              value: painel
+            - name: PORT
+              value: "8000"
+            - name: APP_ENV
+              value: production
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # Para onde a fila da plateia despacha.
+            - name: ALVO_URL
+              value: http://arvore:8000
+            - name: SEIVA_TRUST_FORWARDED_FOR
+              value: "true"
+            # Os tectos da entrada (os valores por omissão, aqui para se verem).
+            - name: PLATEIA_TAXA_MAX
+              value: "10000"
+            - name: PLATEIA_FILA_MAX
+              value: "200000"
+            - name: PLATEIA_CONCORRENCIA
+              value: "64"
+            # O endereço que o QR code leva (o URL do túnel), se não for o que o
+            # browser do painel vê. Também se muda na página, clicando no URL.
+            # - name: URL_PUBLICO
+            #   value: https://xxxx.trycloudflare.com
+          envFrom:
+            - secretRef:
+                name: painel
+                optional: true
+          # Até 2 núcleos: 10 000 toques/s de admissão e o despacho da fila. A
+          # base de operadoras e uma fila cheia cabem nos 512 MiB.
+          resources:
+            requests:
+              cpu: 250m
+              memory: 64Mi
+            limits:
+              cpu: "2"
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: painel
+spec:
+  type: NodePort
+  # Guarda o IP de quem chega pela rede da sala (sem isto o kube-proxy faz SNAT
+  # e todos os telemóveis aparecem com o IP do nó).
+  externalTrafficPolicy: Local
+  selector:
+    app: painel
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      nodePort: 30090

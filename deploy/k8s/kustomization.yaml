@@ -1,0 +1,10 @@
+# Tudo menos o HPA (que é o terceiro acto):
+#   kubectl apply -k deploy/k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: gdg
+resources:
+  - namespace.yaml
+  - painel.yaml
+  - arvore.yaml
+  - cliente.yaml
