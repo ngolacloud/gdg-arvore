@@ -13,9 +13,16 @@ sabe de facto.
 - A origem é o IP do par TCP, na forma canónica (`::ffff:a.b.c.d` vira
   `a.b.c.d`).
 - Com `SEIVA_TRUST_FORWARDED_FOR=true` (a mesma variável com que o limitador do
-  seiva passa a confiar no proxy), é o primeiro salto de `X-Forwarded-For` que
-  seja um IP válido. Usar só quando o ÚNICO caminho até à app é um ingress ou
-  um túnel de confiança.
+  seiva passa a confiar no proxy), é o **último** salto de `X-Forwarded-For`, o
+  que o proxy acrescentou, se for um IP válido; senão, o par. Usar só quando o
+  ÚNICO caminho até à app é UM ingress ou túnel de confiança.
+  - *Emenda de 2026-12-06:* até aqui era o primeiro salto. Pelo túnel da
+    Cloudflare, um pedido com `X-Forwarded-For: 41.70.130.9` saiu como
+    «41.70.130.9 · Movicel»: a Cloudflare acrescenta o IP real DEPOIS do que o
+    cliente mandou, e o primeiro salto é o do cliente, que escreve lá o que
+    quiser. O último é o único que o proxy garante. Com dois proxies em
+    cadeia, o último seria o do primeiro proxy, e a regra teria de saber
+    quantos saltar.
 - Para haver vários IPs numa demonstração sem público:
   - no cluster, a carga sai de um StatefulSet `cliente`, um IP por pod; o painel
     reparte a taxa pelo ordinal com pesos de Zipf;

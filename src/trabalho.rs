@@ -38,17 +38,20 @@ pub fn trabalhar(origem: &str, custo: u32) -> String {
 ///
 /// - Sem proxy de confiança, é o IP do par TCP (`par`) — não se pode forjar.
 /// - Com `confiar_proxy` (o `SEIVA_TRUST_FORWARDED_FOR` do seiva, para quando há
-///   um ingress ou um túnel à frente), é o primeiro salto de `X-Forwarded-For`,
-///   desde que seja um IP válido; senão volta ao par.
+///   um ingress ou um túnel à frente), é o ÚLTIMO salto de `X-Forwarded-For`:
+///   o que o proxy acrescentou. Os anteriores vieram do cliente, que escreve lá
+///   o que quiser — a Cloudflare acrescenta o IP real DEPOIS do cabeçalho que o
+///   cliente mandou (medido pelo túnel). Se o último não for um IP válido, volta
+///   ao par; nunca se recua para os anteriores.
 ///
 /// Um IPv4 dentro de IPv6 (`::ffff:10.0.0.1`) sai na forma IPv4.
 #[must_use]
 pub fn origem_do_pedido(xff: Option<&str>, confiar_proxy: bool, par: Option<IpAddr>) -> String {
     if confiar_proxy {
-        let primeiro = xff
-            .and_then(|v| v.split(',').next())
+        let ultimo = xff
+            .and_then(|v| v.rsplit(',').next())
             .and_then(|s| s.trim().parse::<IpAddr>().ok());
-        if let Some(ip) = primeiro {
+        if let Some(ip) = ultimo {
             return ip.to_canonical().to_string();
         }
     }
@@ -195,11 +198,22 @@ mod tests {
     }
 
     #[test]
-    fn com_proxy_vale_o_primeiro_salto_valido() {
+    fn com_proxy_vale_o_salto_que_o_proxy_acrescentou() {
         let par: IpAddr = "10.244.0.7".parse().unwrap();
+        // Um só salto: o caso normal (o túnel com um cliente honesto).
         assert_eq!(
-            origem_do_pedido(Some("41.63.1.9, 10.0.0.1"), true, Some(par)),
-            "41.63.1.9"
+            origem_do_pedido(Some("102.130.1.9"), true, Some(par)),
+            "102.130.1.9"
+        );
+        // O cliente forjou o cabeçalho; o proxy acrescentou o IP real no fim.
+        assert_eq!(
+            origem_do_pedido(Some("41.70.130.9, 102.130.1.9"), true, Some(par)),
+            "102.130.1.9"
+        );
+        // O último não é um IP: volta ao par, sem aceitar o forjado de antes.
+        assert_eq!(
+            origem_do_pedido(Some("41.70.130.9, lixo"), true, Some(par)),
+            "10.244.0.7"
         );
         assert_eq!(
             origem_do_pedido(Some("<script>"), true, Some(par)),

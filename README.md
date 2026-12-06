@@ -260,8 +260,10 @@ O mesmo binário, escolhido por `MODO`:
 
 **A origem de um pedido é o IP do cliente**, ou seja, o par TCP. Atrás de um
 ingress ou túnel de confiança, com `SEIVA_TRUST_FORWARDED_FOR=true`, passa a ser
-o primeiro salto de `X-Forwarded-For`. Sem essa variável o cabeçalho é ignorado,
-porque qualquer cliente o pode forjar. Ver
+o **último** salto de `X-Forwarded-For`, o que o proxy acrescentou. Os
+anteriores vêm do cliente, que os pode forjar: provado pelo túnel, onde um
+`X-Forwarded-For` inventado chegava à árvore como outra operadora. Sem essa
+variável o cabeçalho é ignorado. Ver
 [ADR 0002](docs/adr/0002-a-origem-e-o-ip.md).
 
 ## Na máquina, para desenvolver

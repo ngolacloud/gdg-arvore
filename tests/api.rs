@@ -127,9 +127,10 @@ async fn sem_proxy_de_confianca_o_x_forwarded_for_nao_conta() {
 async fn com_proxy_de_confianca_vale_o_cliente_real() {
     let a = app(true, None);
     let mut pedido = get("/api/v1/pedido?custo=1");
+    // O cliente mandou um X-Forwarded-For forjado; o proxy acrescentou o real.
     pedido
         .headers_mut()
-        .insert("x-forwarded-for", "41.63.1.9, 10.0.0.1".parse().unwrap());
+        .insert("x-forwarded-for", "8.8.8.8, 41.63.1.9".parse().unwrap());
     let r = a.router.oneshot(de("10.0.0.1", pedido)).await.unwrap();
     let resposta: RespostaPedido = serde_json::from_slice(&corpo(r).await).unwrap();
     assert_eq!(resposta.origem, "41.63.1.9");
