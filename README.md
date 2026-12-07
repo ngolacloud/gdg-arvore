@@ -133,8 +133,11 @@ para caber no ecrã: confirmar antes com `kubectl config current-context`.
 Se o cluster `gdg` já existe, o `apply` recusa («node already exists») e não
 mexe em nada.
 
-**Criar o cluster antes de ir para a sala.** Depois, `delonix cluster stop gdg`
-e `delonix cluster start gdg` param-no e retomam-no sem o reconstruir.
+**Criar o cluster antes de ir para a sala.** Depois, `delonix cluster stop --name gdg`
+e `delonix cluster start --name gdg` param-no e retomam-no sem o reconstruir. O
+`start` só volta quando o nó está `Ready` e a API responde, e vai escrevendo os
+estados pelo caminho (`starting` → `not-ready` → `ready`): o `kubectl` seguinte
+já encontra o cluster a responder.
 
 ### 5. A imagem entra no cluster
 
@@ -231,7 +234,7 @@ a fila desceu para 4 700 em segundos. Na árvore, cada pod novo acende um festã
 
 ```sh
 make despublicar                       # fecha o túnel
-delonix cluster stop gdg               # pára o cluster, sem perder nada
+delonix cluster stop --name gdg        # pára o cluster, sem perder nada
 delonix cluster destroy gdg            # ou apaga-o de vez
 ```
 
