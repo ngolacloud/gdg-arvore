@@ -119,7 +119,7 @@ Nodes:
 
 ### 0.4 O metrics-server (para o HPA; a rede da sala pode falhar)
 
-O README manda usar o `latest` e não diz o contexto. Fixar a versão e o contexto:
+A versão e o contexto vão fixados, como no README (secção «O HPA»):
 
 ```console
 $ kubectl --context delonix-gdg apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml

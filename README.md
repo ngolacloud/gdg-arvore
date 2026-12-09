@@ -291,11 +291,17 @@ O `deploy/k8s/hpa.yaml` precisa do metrics-server, que um cluster kind não
 traz. Para o instalar **antes** da palestra, porque a rede da sala pode falhar:
 
 ```sh
-kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
-kubectl -n kube-system patch deploy metrics-server --type=json \
+kubectl --context delonix-gdg apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml
+kubectl --context delonix-gdg -n kube-system patch deploy metrics-server --type=json \
   -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
-kubectl top pods -n gdg          # deve responder ao fim de ~1 min
+kubectl --context delonix-gdg -n kube-system rollout status deploy/metrics-server --timeout=180s
+kubectl --context delonix-gdg top pods -n gdg
 ```
+
+A versão fica fixada (`v0.9.1`, a validada com o k8s 1.37.0 deste cluster), em vez
+do `latest`, para que a palestra não mude se sair uma versão nova. Sem o patch
+`--kubelet-insecure-tls`, o metrics-server não fala com o kubelet do kind. O
+rollout demora ~40 s, e o `top` responde uns segundos depois.
 
 ## A plateia
 
