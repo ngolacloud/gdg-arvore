@@ -1,15 +1,27 @@
 # Palestra GDG-Luanda: os comandos, validados e por ordem
 
-Validado a **2026-12-09**, contra o `delonix 0.2.1 (6f9eaff6e, build de 2026-12-08)`
-instalado em `/usr/local/bin`, com este repositório (`gdg-arvore`) como demo.
+Validado de **2026-12-09 para 2026-12-10**, a partir de um host limpo (sem o cluster
+`gdg`, sem a imagem `gdg-arvore:dev`, sem a imagem da VM, sem túneis), contra o
+`delonix 0.2.1 (9f97d5aea, build de 2026-12-09)` instalado em `/usr/local/bin`, com
+este repositório (`gdg-arvore`) como demo.
 
 **Cada comando vem seguido da saída real dessa corrida**, copiada do terminal. Onde
-uma saída foi encurtada, há `…`. Os três comandos que parariam o cluster `gdg` ou
-fechariam o túnel aberto não foram corridos. Estão marcados **(não capturado)** e
-mostram a forma da saída a partir de um comando irmão que foi corrido.
+uma saída foi encurtada, há `…`. Só os comandos da secção 8 (arrumar) não foram
+corridos, porque desligariam a demo.
 
 A história: **o código → um contentor sem daemon → o mesmo em IaC → uma microVM →
 o cluster → a Internet → escalar**.
+
+| Passo | Em palco | Tempo medido |
+|---|---|---|
+| 0. Preparar (imagem, VM, cluster, metrics-server, deploy, túnel) | não, em casa | ~15 min |
+| 1. `init` | sim | 13,5 s |
+| 2. Contentor + `compose` | sim | < 1 s cada (`compose` com cache) |
+| 3. Stack IaC | sim | 0,2 s |
+| 4. microVM | sim | 9 s + ~10 s até ao ssh |
+| 5. Cluster: load + deploy | sim | 1 s + 12 s até `Running` |
+| 6. Gateway (URL público) | sim | 3 s (pinggy), 16 s (cloudflare) |
+| 7. Escalar | sim | 1 s |
 
 ---
 
@@ -19,41 +31,124 @@ o cluster → a Internet → escalar**.
 $ delonix version
 delonix 0.2.1
 daemonless, rootless-first container & microVM engine (kernel-native, Rust)
-commit: 6f9eaff6e (+248 commits since v0.2.1) · built: 2026-12-08 · Apache-2.0
+commit: 9f97d5aea (+259 commits since v0.2.1) · built: 2026-12-09 · Apache-2.0
 ```
 
-A imagem da VM (**2 min 31 s** medidos, nunca em palco):
+> ⚠️ O commit tem de ser o **`9f97d5aea` ou mais novo**. Com o `6f9eaff6e` (de
+> 2026-12-08), o build da imagem do `gdg-arvore` falha com `DX-9901 open ns` no segundo
+> `RUN` (corrigido no delonix pelos PRs #1323/#1324).
+
+### 0.1 A imagem da app (7 min, nunca em palco)
+
+```console
+$ cd ~/workspaces/ngolacloud/gdg-arvore
+$ make image
+delonix build -t gdg-arvore:dev .
+ ✓ COPY Cargo.toml ./ 1.9s
+ ✓ RUN mkdir src && echo "fn main() {}" > src/main.rs && echo "… 3m33s
+ ✓ COPY . /src 1.1s
+ ✓ RUN cargo build --release --locked --quiet || cargo build --… 3m25s
+ ✓ RUN cp "target/release/gdg-arvore" /usr/local/bin/gdg-arvore 1.4s
+ ✓ COPY --from=build /usr/local/bin/gdg-arvore /usr/local/bin/g… 0.1s
+ ✓ COPY dados/ /usr/local/share/gdg-arvore/ 0.2s
+ ✓ Packaging the image 📦 1.1s
+e3705720a645
+$ delonix images | grep gdg-arvore
+gdg-arvore:dev                                 e3705720a645   4 seconds ago    41.5 MiB   yes
+```
+(rc=0, **430 s**.)
+
+### 0.2 A imagem da VM (35 s)
 
 ```console
 $ delonix vm image pull ghcr.io/ngolacloud/delonix-vm-base:ubuntu-24.04 --name ubuntu
 ubuntu
-$ delonix vm image ls
-NAME     DISTRO         TYPE         KERNEL              K8S    DEFAULTS   CREATED            SIZE
-ubuntu   ubuntu/24.04   cloud-init   6.8.0-155-generic   -      -          2026-12-09 22:06   171.1 MiB
-…
 ```
 
-O cluster, 5 minutos antes (o apiserver só serve ~1,5 min depois de o nó subir):
+### 0.3 O cluster `gdg` (3 min)
 
 ```console
-$ delonix cluster start --name gdg
+$ delonix manifest validate -f deploy/delonix/cluster.yaml
+stack validate: OK — 1 document(s), all references resolved
+$ make cluster
+delonix cluster apply -f deploy/delonix/cluster.yaml
+info Creating cluster "gdg"
+ • Ensuring node image (kindest/node:v1.37.0) 🖼
+ ✓ Ensuring node image (kindest/node:v1.37.0) 🖼 0.0s
+ • Preparing nodes (1) 📦
+97928faaf3acc50a
+warning node 'gdg-control-plane': containerd slow to come up (90s) but the node is alive — waiting longer (host under load?)
+ ✓ Preparing nodes (1) 📦 1m35s
+ • Writing configuration 📜
+ ✓ Writing configuration 📜 0.0s
+ • Starting control-plane 🕹️
+ ✓ Starting control-plane 🕹️ 27.2s
+ • Installing CNI (kindnet) 🔌
+ ✓ Installing CNI (kindnet) 🔌 0.3s
+ • Waiting for control-plane to be Ready ⏳
+ ✓ Waiting for control-plane to be Ready ⏳ 46.2s
+kubeconfig: /home/walter/.local/share/delonix/clusters/gdg-kubeconfig.yaml
+ • Setting kubectl context to "delonix-gdg" 📇
+ ✓ Setting kubectl context to "delonix-gdg" 📇 0.0s
+
+You can now use your cluster:
+
+  kubectl cluster-info --context delonix-gdg
 ```
-**(não capturado:** o `gdg` está a correr para a palestra**.)** Pela ajuda do comando,
-espera até todos os nós estarem `Ready` e mostra os estados pelo caminho:
-`starting` → `not-ready` → `ready`.
+(rc=0, **169 s**. O `warning` do containerd é só aviso: o portátil estava carregado.)
 
 ```console
+$ delonix cluster ls
+NAME   MODE   STATE   CONTROL-PLANES   WORKERS   API PORT   UPTIME   LAST RESTART   CRI SOCKET                               K8S VERSION
+gdg    kind   ready   1                0         36443      2m       —              unix:///run/containerd/containerd.sock   v1.37.0
 $ delonix cluster health gdg
-  ✓ poststarthook/bootstrap-controller ok
-  …
-  ✓ autoregister-completion ok
+Cluster:        gdg
+Control-plane:  ready
+Checks:
+  ✓ ping ok
+  ✓ log ok
+  ✓ etcd ok
+  …                                   (37 verificações, todas ok)
   ✓ shutdown ok
 Nodes:
   gdg-control-plane (Ready)
 ```
 
-Portas: a `8000` está ocupada neste portátil (contentor `delonix-labs`), por isso a demo
-usa a **8080**. A `9090` também está livre, e a `18090` é a do painel.
+> ⚠️ O `plan` não conhece o `kind: KubernetesCluster` (diz `the manifest declares
+> nothing`). Para o cluster, usar o `manifest validate` + `cluster apply`.
+
+### 0.4 O metrics-server (para o HPA; a rede da sala pode falhar)
+
+O README manda usar o `latest` e não diz o contexto. Fixar a versão e o contexto:
+
+```console
+$ kubectl --context delonix-gdg apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.1/components.yaml
+serviceaccount/metrics-server created
+clusterrole.rbac.authorization.k8s.io/system:aggregated-metrics-reader created
+clusterrole.rbac.authorization.k8s.io/system:metrics-server created
+rolebinding.rbac.authorization.k8s.io/metrics-server-auth-reader created
+clusterrolebinding.rbac.authorization.k8s.io/metrics-server:system:auth-delegator created
+clusterrolebinding.rbac.authorization.k8s.io/system:metrics-server created
+service/metrics-server created
+deployment.apps/metrics-server created
+apiservice.apiregistration.k8s.io/v1beta1.metrics.k8s.io created
+$ kubectl --context delonix-gdg -n kube-system patch deploy metrics-server --type=json -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+deployment.apps/metrics-server patched
+$ kubectl --context delonix-gdg -n kube-system rollout status deploy/metrics-server --timeout=180s
+Waiting for deployment "metrics-server" rollout to finish: 1 old replicas are pending termination...
+deployment "metrics-server" successfully rolled out
+```
+(38 s até ao rollout. Sem o patch, o metrics-server não fala com o kubelet do kind.)
+
+### 0.5 Deploy, HPA e túnel
+
+São os passos 5 e 6 abaixo, corridos uma vez em casa, pela ordem **load → apply →
+hpa → painel → publicar**. Em palco repetem-se os que forem mostrados.
+
+### Portas deste portátil
+
+A `8000` está ocupada (contentor `delonix-labs`), por isso a demo usa a **8080**. A
+`9090` está livre, e a `18090` é a do painel.
 
 ---
 
@@ -62,7 +157,7 @@ usa a **8080**. A `9090` também está livre, e a `18090` é a do painel.
 Numa pasta vazia, **nunca dentro do `gdg-arvore`**:
 
 ```console
-$ mkdir /tmp/arvore-nova && cd /tmp/arvore-nova
+$ mkdir ~/arvore-nova && cd ~/arvore-nova
 $ delonix init -t rust
 using -t rust → stack init --template rust
 warning HTTP port 8000 is already in use on this host — the project is generated with it anyway; port 8001 is free
@@ -74,7 +169,6 @@ warning HTTP port 8000 is already in use on this host — the project is generat
   created: ./.github/workflows/publish.yml
   …                                   (69 ficheiros: Dockerfile, Dockerfile.prod,
   …                                    compose.yaml, deploy/helm/arvore-nova/, src/, tests/)
-  created: ./tests/webhook.rs
   created: ./vm.yaml
   generated Cargo.lock
 done. Project 'arvore-nova' (rust) in ..
@@ -82,9 +176,14 @@ done. Project 'arvore-nova' (rust) in ..
   docker compose up -d --build      # …or the same file with Docker/Podman
   curl localhost:8000/api/v1/health/live
   delonix app deploy arvore-nova   # …or into a Kubernetes cluster, with a public URL
+$ ls
+AGENTS.md  api  ARCHITECTURE.md  Cargo.lock  Cargo.toml  cloud-init  compose.dev.yaml
+compose.yaml  CONTRIBUTING.md  deploy  Dockerfile  Dockerfile.prod  docs  gateway.yaml
+Makefile  README.md  scripts  sonar-project.properties  src  tests  VMfile  vm.yaml
 $ git log --oneline
-1793367 chore: scaffold
+f17cf4c chore: scaffold
 ```
+(13,5 s.)
 
 O `gdg-arvore` começou assim. Dentro dele, o `init` **sem `-t`** escolhe outra coisa:
 
@@ -92,14 +191,12 @@ O `gdg-arvore` começou assim. Dentro dele, o `init` **sem `-t`** escolhe outra 
 $ cd ~/workspaces/ngolacloud/gdg-arvore && delonix init
 detected VMfile → vm init
   already exists, skipped: ./delonix-manifest.yaml  (use --force to overwrite)
-nothing to do — all files already exist in …/gdg-arvore. To update them, use --force:
+nothing to do — all files already exist in /home/walter/workspaces/ngolacloud/gdg-arvore. To update them, use --force:
   delonix init --force
 ```
 
 > ⚠️ **Nunca `delonix init --force` aqui.** Reescreve o `delonix-manifest.yaml` com um
-> modelo de VM (Network + Volume + VirtualMachine com o disco `k8s-golden`). Aconteceu a
-> 2026-12-09 às 21:57, e o ficheiro foi reposto a partir do git. Se voltar a acontecer:
-> `git checkout -- delonix-manifest.yaml`.
+> modelo de VM. Se acontecer: `git checkout -- delonix-manifest.yaml`.
 
 ---
 
@@ -108,16 +205,17 @@ nothing to do — all files already exist in …/gdg-arvore. To update them, use
 ```console
 $ cd ~/workspaces/ngolacloud/gdg-arvore
 $ delonix run -d --name arvore -p 8080:8000 -e MODO=tudo -e PORT=8000 gdg-arvore:dev
-94ff103862089979
+5d27797784498730
 $ delonix ps
-CONTAINER ID   IMAGE            COMMAND                  CREATED         STATUS         PORTS                      RESTARTS   NAMES
-94ff10386208   gdg-arvore:dev   "/usr/local/bin/gdg-a…   4 seconds ago   Up 4 seconds   127.0.0.1:8080->8000/tcp   0          arvore
+CONTAINER ID   IMAGE                            COMMAND                  CREATED         STATUS                    PORTS                        RESTARTS   NAMES
+5d2779778449   gdg-arvore:dev                   "/usr/local/bin/gdg-a…   3 seconds ago   Up 3 seconds              127.0.0.1:8080->8000/tcp     0          arvore
+8ea9ca71050a   delonix-labs:dev                 "/usr/bin/python3.11 …   6 days ago      Up 14 minutes             127.0.0.1:8000->8000/tcp     7          delonix-labs
 …
 $ curl -s localhost:8080 | grep -o '<title>.*</title>'
 <title>GDG-Luanda (Delonix) — a árvore de pedidos</title>
 ```
 
-Uma porta nova **a quente**, sem recriar o contentor (o PID não muda):
+Publicar mais uma porta **sem reiniciar** o contentor:
 
 ```console
 $ delonix container update arvore --publish-add 9090:8000
@@ -129,73 +227,69 @@ $ curl -s localhost:9090 | grep -o '<title>.*</title>'
 <title>GDG-Luanda (Delonix) — a árvore de pedidos</title>
 ```
 
-Não há daemon. O pai do processo é o próprio `delonix run`, e o processo corre com um
-uid sem privilégios:
+Zero daemons: o processo da app é filho directo do `delonix`, e corre com um uid sem
+privilégios (o root do contentor é o 165531 do host):
 
 ```console
 $ pstree -s $(delonix top arvore | awk 'NR==2{print $1}')
-systemd---systemd---delonix---gdg-arvore---22*[{gdg-arvore}]
+systemd---systemd---delonix---gdg-arvore---23*[{gdg-arvore}]
 $ ps -o user=,comm= -p $(delonix top arvore | awk 'NR==2{print $1}')
 165531   gdg-arvore
 $ delonix rm -f arvore
-94ff103862089979
+5d27797784498730
 ```
 
 > ❌ **Tirado do slide:** `pgrep -c dockerd || echo 'zero daemons'`. Neste portátil o
-> Docker está instalado e a correr, e o comando imprime **`1`**:
-> ```console
-> $ pgrep -c dockerd || echo 'zero daemons'
-> 1
-> ```
-> O `pstree` prova o mesmo e não depende da máquina. E não usar `pgrep`/`pkill -x
-> gdg-arvore`, porque apanham também os pods do cluster.
+> Docker está instalado e o comando imprime **`1`**. O `pstree` prova o mesmo sem
+> depender da máquina. E não usar `pgrep`/`pkill -x gdg-arvore`, porque apanham também
+> os pods do cluster.
 
 ### 2b. O mesmo com o `compose.yaml`
 
-> ❌ **Não mostrar em palco, e não reconstruir a imagem antes da palestra.** Com o
-> `delonix` instalado (`6f9eaff6e`), o build da imagem do `gdg-arvore` falha **4 em 4
-> vezes** (corridas a 2026-12-09), sempre no mesmo passo, logo a seguir ao `cargo build`.
-> Falha da mesma maneira pelo `compose`, pelo `Dockerfile` e pelo `Delonixfile` do
-> `delonix build`:
+O `compose.yaml` publica a `8000:8000`, que está ocupada neste portátil. Antes da
+palestra, trocar para `"8080:8000"` (ou correr numa cópia):
 
 ```console
-$ delonix compose up -d                 # com a porta trocada para 8080:8000
-…
- • RUN cargo build --release --locked --quiet || cargo build --…
- ✓ RUN cargo build --release --locked --quiet || cargo build --… 2m25s
- • RUN cp "target/release/gdg-arvore" /usr/local/bin/gdg-arvore
- ✗ RUN cp "target/release/gdg-arvore" /usr/local/bin/gdg-arvore 0.1s
-error[DX-9901] system call `open ns` failed: ENOENT: No such file or directory
+$ delonix compose up -d
+ • COPY Cargo.toml ./
+ ✓ COPY Cargo.toml ./ 5.5s
+ ✓ RUN mkdir src && echo "fn main() {}" > src/main.rs && echo "… 17.0s
+ ✓ COPY . /src 1.3s
+ ✓ RUN cargo build --release --locked --quiet || cargo build --… 3m18s
+ ✓ RUN cp "target/release/gdg-arvore" /usr/local/bin/gdg-arvore 1.8s
+ ✓ COPY --from=build /usr/local/bin/gdg-arvore /usr/local/bin/g… 4.4s
+ ✓ COPY dados/ /usr/local/share/gdg-arvore/ 3.7s
+ ✓ Packaging the image 📦 0.9s
+image/gdg-arvore-image: built (f181c0bfda32)
+network/compose-arvore_default: created
+volume/compose-arvore_sonar-db-data: ensured
+volume/compose-arvore_sonarqube-data: ensured
+volume/compose-arvore_sonarqube-extensions: ensured
+volume/compose-arvore_sonarqube-logs: ensured
+warning: restart policy 'always' will NOT survive a host reboot until `delonix system boot enable` is run — this engine is daemonless, so nothing brings the container back on its own.
+708bfdac1f438a48
+compose: gdg-arvore (compose-arvore-gdg-arvore): created
 $ delonix compose ps
-SERVICE   NAME   IMAGE   STATUS
+SERVICE      NAME                        IMAGE            STATUS
+gdg-arvore   compose-arvore-gdg-arvore   gdg-arvore:dev   Running
+$ curl -s localhost:8080 | grep -o '<title>.*</title>'
+<title>GDG-Luanda (Delonix) — a árvore de pedidos</title>
+$ delonix compose down
+708bfdac1f438a48
+compose-arvore_default
+compose: project 'compose-arvore' removed (1 container(s))
 ```
-```console
-$ delonix build -t gdg-arvore:val .     # o Delonixfile; o mesmo que o `make image`
-…
- ✓ RUN cargo build --release --locked --quiet || cargo build --… 4m07s
- • RUN cp "target/release/gdg-arvore" /usr/local/bin/gdg-arvore
- ✗ RUN cp "target/release/gdg-arvore" /usr/local/bin/gdg-arvore 0.9s
-error[DX-9901] system call `open ns` failed: ENOENT: No such file or directory
-```
-
-O binário não mudou durante as corridas (`/usr/local/bin/delonix` é de 2026-12-08 18:16).
-A causa também não é a duração do passo: um `Dockerfile` mínimo com `RUN sleep 150`
-seguido de outro `RUN` constrói bem (rc=0). O defeito é do motor e fica por
-investigar no repo `delonix`.
-
-**O que serve para a palestra:** a `gdg-arvore:dev` de 2026-12-06 (`772d355cec61`,
-41.5 MiB) está no disco e no nó do `gdg`. Os passos 2, 3, 5 e 6 usam-na sem
-reconstruir. **Não correr `make image` nem `make k8s`** (que chama o `make image`)
-até o defeito estar corrigido.
+(A validação correu numa cópia, `compose-arvore`, e por isso recompilou: 4 min. **Correr
+o `compose up -d` uma vez em casa, na própria pasta,** para que em palco venha da cache.
+O `compose up` também reconstrói e substitui a `gdg-arvore:dev`.)
 
 ---
 
 ## 3. O mesmo, declarado: plan antes do apply
 
 `~/palco/stack.yaml`, numa pasta própria (`mkdir ~/palco && cd ~/palco`). **O nome do
-stack vem da pasta.** Na corrida de validação, a pasta chamava-se `val`, e é isso que
-aparece abaixo. Não pôr o ficheiro em `deploy/delonix/`, porque cairia no stack do túnel
-aberto (ver 6b).
+stack vem da pasta** (`palco`). Não pôr o ficheiro em `deploy/delonix/`, porque cairia
+no stack `delonix`, o do túnel (ver 6b).
 
 ```yaml
 apiVersion: networking.delonix.io/v1beta1
@@ -220,7 +314,7 @@ spec:
 $ delonix manifest validate -f stack.yaml
 stack validate: OK — 2 document(s), all references resolved
 $ delonix plan -f stack.yaml
-Plan for stack "val"  (manifest: stack.yaml)
+Plan for stack "palco"  (manifest: stack.yaml)
 
   +   Network/arvore
   +   Pod/arvore
@@ -234,15 +328,20 @@ network/arvore: created
  • pod network 🌐
  ✓ pod network 🌐 0.1s
  • arvore-arvore 📦
-be043785a6589fec
+7ff4d25e2a371b36
  ✓ arvore-arvore 📦 0.0s
 pod/arvore: 1 container(s) sharing netns + IPC/UTS (ip 10.205.0.2)
- ✓ Pod (1) 🧩 0.1s
-2 layer(s) in 0.1s
+ ✓ Pod (1) 🧩 0.2s
+2 layer(s) in 0.2s
 $ curl -s localhost:8080 | grep -o '<title>.*</title>'
 <title>GDG-Luanda (Delonix) — a árvore de pedidos</title>
+```
+
+Idempotente: o segundo `plan` não tem nada a fazer (exit 0):
+
+```console
 $ delonix plan -f stack.yaml --detailed-exitcode; echo "exit=$?"
-Plan for stack "val"  (manifest: stack.yaml)
+Plan for stack "palco"  (manifest: stack.yaml)
 
   =   Network/arvore
   =   Pod/arvore
@@ -251,30 +350,12 @@ Summary: 2 unchanged
 exit=0
 ```
 
-Para mostrar o **exit 2** (o CI falha), acrescentar um recurso ao ficheiro, por exemplo:
+Mudar a imagem para `nginx:alpine` no ficheiro, e o `plan` mostra a diferença (exit 2):
 
-```yaml
----
-apiVersion: storage.delonix.io/v1beta1
-kind: Volume
-metadata: { name: arvore-dados }
-```
 ```console
 $ delonix plan -f stack.yaml --detailed-exitcode; echo "exit=$?"
-Plan for stack "val"  (manifest: stack-vol.yaml)
+Plan for stack "palco"  (manifest: stack.yaml)
 
-  =   Network/arvore
-  +   Volume/arvore-dados
-  =   Pod/arvore
-
-Summary: 1 to create · 2 unchanged
-exit=2
-```
-
-Ou trocar a imagem, o que mostra também a recusa de destruir sem autorização:
-
-```console
-$ delonix plan -f stack.yaml --detailed-exitcode; echo "exit=$?"     # image: nginx:alpine
   =   Network/arvore
   -/+ Pod/arvore  — does not converge live: containers — does not converge hot: containers
         containers: arvore=gdg-arvore:dev → arvore=nginx:alpine
@@ -285,24 +366,26 @@ a replace destroys and recreates the resource — `stack apply` refuses it unles
 exit=2
 ```
 
-> ⚠️ **Não demonstrar a deriva mudando o `hostPort` ou o `env`.** O `plan` de um Pod
-> não compara esses campos. Medido com `hostPort: 8081`: `Summary: 2 unchanged`, `exit=0`.
+Repor a imagem e arrumar:
 
 ```console
 $ delonix stack destroy -f stack.yaml
 Pod/arvore: removing
-be043785a6589fec
+7ff4d25e2a371b36
 pod/arvore: removed (1 container(s) + shared netns)
 Network/arvore: removing
 arvore
 ```
 
+> ⚠️ Para mostrar o exit 2, mudar a **imagem**. O `plan` não compara o `hostPort` nem o
+> `env`: mudá-los dá exit 0.
+
 ---
 
 ## 4. Uma microVM em Cloud Hypervisor
 
-A imagem foi puxada no passo 0. O nome **`dev` já existe** nesta máquina (uma VM parada),
-e o `vm create` faz *create or auto-recover*. Por isso, usar outro nome:
+A imagem foi puxada no passo 0.2. O nome **`dev` já existe** nesta máquina (uma VM
+parada), e o `vm create` faz *create or auto-recover*. Por isso, usar outro nome:
 
 ```console
 $ delonix vm create palco --disk ubuntu --ssh-key @$HOME/.ssh/id_ed25519.pub --wait
@@ -324,21 +407,13 @@ Next steps:
   delonix vm ls                  # state, backend and IP
   delonix describe vm palco      # full details
   delonix vm stop palco          # stop it (keeps the disk)
-```
-(5,8 s, medidos)
-
-> ❌ **Corrigido no slide:** com `@~/…` o comando falha logo, porque o bash não expande o
-> `~` depois do `@`:
-> ```console
-> $ delonix vm create palco --disk ubuntu --ssh-key @~/.ssh/id_ed25519.pub --wait
-> error[DX-1000] invalid argument: could not read the SSH key from '~/.ssh/id_ed25519.pub': No such file or directory (os error 2)
-> ```
-
-```console
 $ delonix vm ls
 NAME    IMAGE    BACKEND            VCPUS   MEMORY   STATUS    IP               AGE             UPTIME
-palco   ubuntu   cloud-hypervisor       1   1G       Running   10.200.254.222   9 seconds ago   Up 9 seconds
-…
+palco   ubuntu   cloud-hypervisor       1   1G       Running   10.200.254.222   8 seconds ago   Up 8 seconds
+```
+(9,1 s.) O ssh fica pronto **~10 s depois**: se o primeiro `vm ssh` falhar, repetir.
+
+```console
 $ delonix vm ssh palco -- uname -sm
 Linux x86_64
 $ delonix vm destroy palco -f
@@ -356,7 +431,7 @@ delete chain inet dlxing fw5da75c29
  ✓ deleting sockets, logs and domain XML 🧹 0.0s
  • removing the VM record 🗑
  ✓ removing the VM record 🗑 0.0s
-destroyed palco — 5 artifact(s), 17.9 MiB freed
+destroyed palco — 5 artifact(s), 17.6 MiB freed
   - palco.qcow2
   - palco/
   - palco.sock.lock
@@ -364,91 +439,160 @@ destroyed palco — 5 artifact(s), 17.9 MiB freed
   - palco.pid
 ```
 
-> ⚠️ O `WARN` do nft aparece no ecrã, mas o comando termina com rc=0 e a VM é
-> apagada. É um aviso cosmético do motor (a VM não tinha portas publicadas).
+> ❌ **Corrigido no slide:** com `@~/…` o comando falha logo (`DX-1000 could not read
+> the SSH key`), porque o bash não expande o `~` depois do `@`. Usar `@$HOME/…`.
+>
+> ⚠️ O `WARN` do nft aparece no ecrã, mas o comando termina com rc=0 e a VM é apagada.
+> Repetiu-se nas duas corridas. Não o esconder: dizer que é um aviso de limpeza.
 
 ---
 
-## 5. O cluster Kubernetes: `kind: KubernetesCluster`
+## 5. O cluster Kubernetes: imagem e deploy
 
-O cluster da palestra é o `gdg`, **k8s 1.37.0, 1 control-plane e 0 workers**, e não o
-`devfest` 1.34 com 1 worker do slide. O ficheiro é o
-[`deploy/delonix/cluster.yaml`](../deploy/delonix/cluster.yaml) (e não `deploy/cluster.yaml`).
-
-```console
-$ delonix manifest validate -f deploy/delonix/cluster.yaml
-stack validate: OK — 1 document(s), all references resolved
-$ delonix cluster apply -f deploy/delonix/cluster.yaml
-error[DX-1000] invalid argument: node 'gdg-control-plane' already exists — use `delonix delete clusters gdg` or another name
-```
-
-Esta é a resposta com o `gdg` já criado: a recusa vem antes de qualquer efeito, e o
-cluster continua `ready`. Numa máquina sem o cluster, o mesmo comando criou-o em 175 s
-(medido a 2026-12-06).
-
-```console
-$ delonix cluster ls
-NAME   MODE   STATE   CONTROL-PLANES   WORKERS   API PORT   UPTIME   LAST RESTART          CRI SOCKET                               K8S VERSION
-gdg    kind   ready   1                0         36443      2d2h     2026-12-07 19:15:33   unix:///run/containerd/containerd.sock   v1.37.0
-```
-
-> ⚠️ O `plan` não conhece o `kind: KubernetesCluster`. Não o mostrar:
-> ```console
-> $ delonix plan -f deploy/delonix/cluster.yaml
-> Plan for stack "delonix"  (manifest: deploy/delonix/cluster.yaml)
->
->   the manifest declares nothing
-> ```
-
-A imagem entra no nó **sem registry**:
+O cluster foi criado no passo 0.3. A imagem está no store local do host, **não** no
+containerd do nó. O `cluster load` passa-a para lá, sem registry:
 
 ```console
 $ delonix cluster load --name gdg gdg-arvore:dev
 info Loading images into cluster "gdg"
  • Packing docker.io/library/gdg-arvore:dev 📦
- ✓ Packing docker.io/library/gdg-arvore:dev 📦 0.1s
+ ✓ Packing docker.io/library/gdg-arvore:dev 📦 0.0s
  • docker.io/library/gdg-arvore:dev → 1 node(s) 🚚
- ✓ docker.io/library/gdg-arvore:dev → 1 node(s) 🚚 0.4s
+ ✓ docker.io/library/gdg-arvore:dev → 1 node(s) 🚚 0.3s
 images available to the kubelet — use `imagePullPolicy: IfNotPresent`
+$ kubectl --context delonix-gdg apply -k deploy/k8s
+namespace/gdg created
+service/arvore created
+service/cliente created
+service/painel created
+deployment.apps/arvore created
+deployment.apps/painel created
+statefulset.apps/cliente created
+$ delonix cluster --name gdg get pods -n gdg
+NAME                      READY   STATUS    RESTARTS   AGE
+arvore-85f59c7fb7-xj45c   1/1     Running   0          64s
+cliente-0                 1/1     Running   0          64s
+cliente-1                 1/1     Running   0          64s
+cliente-2                 1/1     Running   0          64s
+cliente-3                 1/1     Running   0          64s
+cliente-4                 1/1     Running   0          64s
+cliente-5                 1/1     Running   0          64s
+painel-76c8758985-4m95t   1/1     Running   0          64s
 ```
+(`delonix cluster --name gdg <args>` passa os argumentos ao `kubectl` com o contexto
+certo.)
 
-O deploy é o `deploy/k8s` (Kustomize). Com o cluster já aplicado, tudo sai `unchanged`.
-Num cluster novo, as mesmas linhas dizem `created`:
+### O erro de «docker registry» do `cluster load`: a ordem
+
+**O `cluster load` funciona; o erro vem da ordem.** Se o `apply -k` correr antes do
+`cluster load`, ou se o cluster tiver sido recriado (a imagem vive no containerd do nó
+e desaparece com ele), o kubelet não encontra a imagem e vai procurá-la ao Docker Hub:
 
 ```console
-$ kubectl --context delonix-gdg apply -k deploy/k8s
-namespace/gdg unchanged
-service/arvore unchanged
-service/cliente unchanged
-service/painel unchanged
-deployment.apps/arvore unchanged
-deployment.apps/painel unchanged
-statefulset.apps/cliente unchanged
-$ delonix cluster --name gdg get pods -n gdg
-NAME                      READY   STATUS    RESTARTS      AGE
-arvore-857cdfb76b-nmm5d   1/1     Running   6 (23h ago)   3d2h
-cliente-0                 1/1     Running   5 (23h ago)   3d2h
-cliente-1                 1/1     Running   5 (23h ago)   3d2h
-cliente-2                 1/1     Running   5 (23h ago)   3d2h
-cliente-3                 1/1     Running   5 (23h ago)   3d2h
-cliente-4                 1/1     Running   5 (23h ago)   3d2h
-cliente-5                 1/1     Running   5 (23h ago)   3d2h
-painel-676d5c5454-qt7f9   1/1     Running   5 (23h ago)   3d2h
+$ kubectl --context delonix-gdg apply -k deploy/k8s          # ANTES do cluster load
+…
+$ kubectl --context delonix-gdg -n gdg get pods
+NAME                      READY   STATUS             RESTARTS   AGE
+arvore-85f59c7fb7-xj45c   0/1     ImagePullBackOff   0          25s
+cliente-0                 0/1     ImagePullBackOff   0          25s
+…
+painel-76c8758985-4m95t   0/1     ImagePullBackOff   0          25s
+$ kubectl --context delonix-gdg -n gdg describe pod -l app=painel | grep -A12 '^Events'
+…
+  Normal   Pulling    9s (x2 over 24s)  kubelet            spec.containers{painel}: Pulling image "gdg-arvore:dev"
+  Warning  Failed     8s (x2 over 22s)  kubelet            spec.containers{painel}: Failed to pull image "gdg-arvore:dev": failed to pull and unpack image "docker.io/library/gdg-arvore:dev": failed to resolve reference "docker.io/library/gdg-arvore:dev": pull access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed
+  Warning  Failed     8s (x2 over 22s)  kubelet            spec.containers{painel}: Error: ErrImagePull
 ```
 
-O `delonix cluster --name gdg …` passa o resto ao `kubectl` do cluster, sem
-`--context`. (O `make k8s` começa pelo `make image`, que hoje falha (ver 2b). Depois faz
-load + apply e **reinicia os pods**, o que derruba o port-forward do painel. Não o correr
-antes da palestra.)
+**A correcção é só correr o `cluster load`.** Os pods recuperam sozinhos, sem
+`rollout restart`: medidos **12 s** até estarem todos `Running`.
+
+Os outros erros possíveis do mesmo comando:
+
+```console
+$ delonix cluster load --name gdg gdg-arvore:nao-existe       # imagem que não existe no host
+info Loading images into cluster "gdg"
+error[DX-4401] no such image gdg-arvore:nao-existe
+$ delonix cluster load --name gdg docker-image gdg-arvore:dev # a sintaxe do kind
+info Loading images into cluster "gdg"
+error[DX-4401] no such image docker-image
+```
+O primeiro acontece depois de um `delonix rmi` (ou de uma limpeza do host): voltar a
+correr o `make image`. O segundo é o `kind load docker-image`: no delonix não há a
+palavra `docker-image`.
+
+### 5a. Tudo de uma vez: `make k8s` (build + load + apply + restart)
+
+Depois de mudar o código, o `make k8s` faz a sequência certa por si (e evita o erro
+acima):
+
+```console
+$ make k8s
+delonix build -t gdg-arvore:dev .
+ ✓ RUN mkdir src && echo "fn main() {}" > src/main.rs && echo "… 27.0s
+ ✓ COPY . /src 13.4s
+ ✓ RUN cargo build --release --locked --quiet || cargo build --… 19.3s
+ ✓ RUN cp "target/release/gdg-arvore" /usr/local/bin/gdg-arvore 31.6s
+ ✓ COPY --from=build /usr/local/bin/gdg-arvore /usr/local/bin/g… 0.2s
+ ✓ COPY dados/ /usr/local/share/gdg-arvore/ 0.2s
+ ✓ Packaging the image 📦 0.3s
+f8ffb9153878
+delonix cluster load --name gdg gdg-arvore:dev
+info Loading images into cluster "gdg"
+ • Packing docker.io/library/gdg-arvore:dev 📦
+ ✓ Packing docker.io/library/gdg-arvore:dev 📦 0.0s
+ • docker.io/library/gdg-arvore:dev → 1 node(s) 🚚
+ ✓ docker.io/library/gdg-arvore:dev → 1 node(s) 🚚 1.4s
+images available to the kubelet — use `imagePullPolicy: IfNotPresent`
+kubectl --context delonix-gdg apply -k deploy/k8s
+namespace/gdg unchanged
+…
+statefulset.apps/cliente unchanged
+kubectl --context delonix-gdg -n gdg rollout restart deploy/painel deploy/arvore sts/cliente
+deployment.apps/painel restarted
+deployment.apps/arvore restarted
+statefulset.apps/cliente restarted
+kubectl --context delonix-gdg -n gdg rollout status deploy/arvore
+Waiting for deployment "arvore" rollout to finish: 1 old replicas are pending termination...
+deployment "arvore" successfully rolled out
+```
+(rc=0, **105 s**.)
+
+> ⚠️ **O `make k8s` derruba o `make painel`** (e com ele o URL público do 6b), porque o
+> `rollout restart` troca o pod do painel:
+> ```console
+> E1210 00:07:33.157584 2785114 portforward.go:522] "Unhandled Error" err="an error occurred forwarding 18090 -> 8000: … network namespace for sandbox \"882f6002…\" is closed"
+> error: lost connection to pod
+> make: *** [Makefile:85: painel] Error 1
+> ```
+> O túnel continua `Running` mas responde **502**. Voltar a correr o `make painel`
+> basta: o mesmo URL volta a dar **200** (medido). O Gateway do 6a não tem este
+> problema, porque o motor gere o port-forward.
+
+### 5b. O HPA
+
+```console
+$ kubectl --context delonix-gdg top pods -n gdg
+NAME                      CPU(cores)   MEMORY(bytes)
+arvore-85f59c7fb7-xj45c   3m           9Mi
+cliente-0                 3m           8Mi
+cliente-2                 3m           8Mi
+cliente-3                 3m           8Mi
+cliente-5                 3m           8Mi
+painel-76c8758985-4m95t   4m           30Mi
+$ make hpa
+kubectl --context delonix-gdg apply -f deploy/k8s/hpa.yaml
+horizontalpodautoscaler.autoscaling/arvore created
+$ kubectl --context delonix-gdg -n gdg get hpa
+NAME     REFERENCE           TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+arvore   Deployment/arvore   cpu: 1%/70%   1         8         1          20s
+```
+(O `top` responde ~5 s depois do rollout do metrics-server.)
 
 > ❌ **Tirado do slide para esta demo:** `kind: Environment` + `delonix app deploy -e …`.
 > Só serve projectos com `deploy/helm/` e `Dockerfile.prod`, e o `gdg-arvore` não tem
-> nenhum dos dois:
-> ```console
-> $ delonix app deploy --dry-run --cluster gdg --no-tunnel
-> error[DX-1000] invalid argument: app deploy: /home/walter/workspaces/ngolacloud/gdg-arvore has no deploy/helm/ — this command deploys a project `delonix init` generated from an application template (django, fastapi, go, rust, node, nestjs, nextjs, laravel); the service templates (nginx, haproxy, httpd, odoo, wordpress) ship no chart
-> ```
-> No `arvore-nova` do passo 1 já serviria.
+> nenhum dos dois (`app deploy: … has no deploy/helm/`). No `arvore-nova` do passo 1 já
+> serviria.
 
 ---
 
@@ -477,25 +621,26 @@ spec:
 $ delonix manifest validate -f gateway.yaml
 stack validate: OK — 1 document(s), all references resolved
 $ delonix plan -f gateway.yaml
-Plan for stack "gw"  (manifest: gateway.yaml)
+Plan for stack "palco"  (manifest: gateway.yaml)
 
   +   Gateway/arvore-palco
 
 Summary: 1 to create
 $ delonix apply -f gateway.yaml
  • Gateway (1) 🌍
-tunnel/arvore-palco: running (origin ready) — https://jieqk-197-148-40-67.free.pinggy.net
-  note: the backend now receives `Host: jieqk-197-148-40-67.free.pinggy.net`. A framework that validates it must be told the name — Django ALLOWED_HOSTS (+ TRUSTED_PROXY for the https redirect), Next.js allowedDevOrigins, Laravel APP_URL, WordPress WP_HOME/WP_SITEURL — or it answers every route with a host error while the health probe still says alive
- ✓ Gateway (1) 🌍 4.1s
-1 layer(s) in 4.1s
+tunnel/arvore-palco: running (origin ready) — https://wjcfl-197-148-40-67.free.pinggy.net
+  note: the backend now receives `Host: wjcfl-197-148-40-67.free.pinggy.net`. A framework that validates it must be told the name — …
+ ✓ Gateway (1) 🌍 3.1s
+1 layer(s) in 3.1s
 $ delonix get gateways
-NAME                 PROVIDER     LOCAL PORT   PUBLIC URL                                                STATUS    UPTIME
-arvore-palco         pinggy            44381   https://jieqk-197-148-40-67.free.pinggy.net               Running   Up 4 seconds
-gdg-arvore-publico   cloudflare        18090   https://bids-citation-tablets-kingdom.trycloudflare.com   Running   Up 26 hours
-$ curl -s https://jieqk-197-148-40-67.free.pinggy.net/api/v1/eu
+NAME           PROVIDER   LOCAL PORT   PUBLIC URL                                    STATUS    UPTIME
+arvore-palco   pinggy          43739   https://wjcfl-197-148-40-67.free.pinggy.net   Running   Up 6 seconds
+$ curl -s https://wjcfl-197-148-40-67.free.pinggy.net/api/v1/eu
 {"aparelho":"pc","ip":"197.148.40.67","operadora":"TV Cabo"}
+$ curl -s https://wjcfl-197-148-40-67.free.pinggy.net/ | grep -o '<title>.*</title>'
+<title>GDG-Luanda (Delonix) — a árvore de pedidos</title>
 $ delonix plan -f gateway.yaml --detailed-exitcode; echo "exit=$?"
-Plan for stack "gw"  (manifest: gateway.yaml)
+Plan for stack "palco"  (manifest: gateway.yaml)
 
   =   Gateway/arvore-palco
 
@@ -505,19 +650,40 @@ $ delonix delete gateway arvore-palco
 tunnel/arvore-palco: removed
 ```
 
-O painel vê o IP público real e a operadora. O port-forward fecha junto com o túnel.
+### 6b. O caminho do README: `make painel` + `publicar.yaml` (fica aberto para a palestra)
 
-### 6b. O caminho do README (o túnel que está aberto agora)
+O painel por port-forward, num terminal próprio (fica a correr e impede a suspensão):
 
 ```console
 $ make painel
 systemd-inhibit --what=sleep:idle:handle-lid-switch --who=gdg-arvore --why=palestra kubectl --context delonix-gdg -n gdg port-forward --address 127.0.0.1 svc/painel 18090:8000
 Forwarding from 127.0.0.1:18090 -> 8000
+Handling connection for 18090
 ```
-(Corrido com `PORTA_PAINEL=18091`, porque a 18090 já está ocupada pelo painel real. Fica a
-correr: noutro terminal, ou como unidade `systemd-run --user`.)
+
+Noutro terminal, o túnel cloudflare para a 18090:
 
 ```console
+$ delonix plan -f deploy/delonix/publicar.yaml --detailed-exitcode; echo "exit=$?"
+Plan for stack "delonix"  (manifest: deploy/delonix/publicar.yaml)
+
+  +   Gateway/gdg-arvore-publico
+
+Summary: 1 to create
+exit=2
+$ delonix stack apply -f deploy/delonix/publicar.yaml
+ • Gateway (1) 🌍
+tunnel/gdg-arvore-publico: running — https://concentration-mechanisms-todd-limit.trycloudflare.com
+  note: the backend now receives `Host: concentration-mechanisms-todd-limit.trycloudflare.com`. …
+ ✓ Gateway (1) 🌍 15.6s
+1 layer(s) in 15.6s
+$ delonix get gateways
+NAME                 PROVIDER     LOCAL PORT   PUBLIC URL                                                      STATUS    UPTIME
+gdg-arvore-publico   cloudflare        18090   https://concentration-mechanisms-todd-limit.trycloudflare.com   Running   Up About a minute
+$ curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' https://concentration-mechanisms-todd-limit.trycloudflare.com/
+200 0.238255s
+$ curl -s https://concentration-mechanisms-todd-limit.trycloudflare.com/plateia | grep -o '<title>.*</title>'
+<title>GDG-Luanda (Delonix) — entra na árvore</title>
 $ delonix plan -f deploy/delonix/publicar.yaml --detailed-exitcode; echo "exit=$?"
 Plan for stack "delonix"  (manifest: deploy/delonix/publicar.yaml)
 
@@ -525,114 +691,82 @@ Plan for stack "delonix"  (manifest: deploy/delonix/publicar.yaml)
 
 Summary: 1 unchanged
 exit=0
-$ delonix stack apply -f deploy/delonix/publicar.yaml
-error[DX-9003] system call `state lock` failed: could not lock /home/walter/.local/share/delonix/stacks/delonix/apply.lock within the deadline — refusing the read-modify-write rather than hanging or doing it unlocked
-$ delonix get gateways
-NAME                 PROVIDER     LOCAL PORT   PUBLIC URL                                                STATUS    UPTIME
-gdg-arvore-publico   cloudflare        18090   https://bids-citation-tablets-kingdom.trycloudflare.com   Running   Up 26 hours
-$ curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' https://bids-citation-tablets-kingdom.trycloudflare.com/
-200 1.294555s
 ```
 
-> ⚠️ **Com o túnel aberto, o `stack apply` de qualquer ficheiro de `deploy/delonix/` dá
-> `DX-9003`.** Isto inclui o `publicar.yaml` outra vez e o `imagem.yaml`. O `stack apply`
-> que abriu o túnel (de 2026-12-08 19:55) continua vivo como pai do `cloudflared` e
-> segura o lock do stack `delonix`:
-> ```console
-> $ fuser -v ~/.local/share/delonix/stacks/delonix/apply.lock
->                      USER        PID ACCESS COMMAND
-> …/apply.lock:        walter    1526582 F.... delonix
-> $ pstree -a -p 1526582 | head -2
-> delonix,1526582 stack apply -f deploy/delonix/publicar.yaml
->   `-cloudflared,1874592 tunnel --url http://localhost:18090
-> ```
-> Em palco: construir a imagem **antes** de abrir o túnel, ou usar o Gateway do 6a, que
-> fica noutra pasta e portanto noutro stack.
-
-Fechar no fim **(não capturado:** fecharia o túnel aberto**)**. A forma da saída é a do 6a:
-
-```console
-$ delonix delete gateways gdg-arvore-publico
-tunnel/gdg-arvore-publico: removed
-```
+> ⚠️ **O `stack apply` deixa um processo vivo, pai do `cloudflared`.** Fechar o terminal
+> (ou correr o comando dentro de algo que mata os filhos, como uma unidade systemd
+> normal) mata o túnel: o `get gateways` passa a `Stopped`. Medido nesta validação. Se
+> acontecer: `delonix delete gateways gdg-arvore-publico` e repetir o `stack apply`
+> (o URL muda).
+>
+> ⚠️ **Com o túnel aberto, o `stack apply` de qualquer ficheiro de `deploy/delonix/`
+> dá `DX-9003`** (o lock do stack `delonix` está seguro por esse processo). Construir e
+> aplicar tudo **antes** de abrir o túnel, ou usar o Gateway do 6a, que fica noutra
+> pasta e portanto noutro stack.
 
 ### 6c. Só um contentor, num comando (sem manifest)
 
 ```console
-$ delonix run -d --name arvore -p 8080:8000 -e MODO=tudo -e PORT=8000 \
-    -e SEIVA_TRUST_FORWARDED_FOR=true gdg-arvore:dev
-…ID…
+$ delonix run -d --name arvore -p 8080:8000 -e MODO=tudo -e PORT=8000 -e SEIVA_TRUST_FORWARDED_FOR=true gdg-arvore:dev
+6208d50da3402420
 $ delonix net tunnel expose 8080 --name arvore-tunel
-tunnel/arvore-tunel: running (origin ready) — https://syzag-197-148-40-67.free.pinggy.net
-  note: the backend now receives `Host: syzag-197-148-40-67.free.pinggy.net`. A framework that validates it must be told the name — …
+tunnel/arvore-tunel: running (origin ready) — https://kcnua-197-148-40-67.free.pinggy.net
+  note: the backend now receives `Host: kcnua-197-148-40-67.free.pinggy.net`. …
 $ delonix get gateways
-NAME                 PROVIDER     LOCAL PORT   PUBLIC URL                                                STATUS    UPTIME
-arvore-tunel         pinggy             8080   https://syzag-197-148-40-67.free.pinggy.net               Running   Up 3 seconds
-gdg-arvore-publico   cloudflare        18090   https://bids-citation-tablets-kingdom.trycloudflare.com   Running   Up 26 hours
-$ curl -s https://syzag-197-148-40-67.free.pinggy.net/api/v1/eu
+NAME           PROVIDER   LOCAL PORT   PUBLIC URL                                    STATUS    UPTIME
+arvore-tunel   pinggy           8080   https://kcnua-197-148-40-67.free.pinggy.net   Running   Up 3 seconds
+$ curl -s https://kcnua-197-148-40-67.free.pinggy.net/api/v1/eu
 {"aparelho":"pc","ip":"197.148.40.67","operadora":"TV Cabo"}
 $ delonix delete gateway arvore-tunel
 tunnel/arvore-tunel: removed
 $ delonix rm -f arvore
-…ID…
+6208d50da3402420
 ```
-(O `expose` volta ao prompt em 3 s; o túnel fica a correr.)
 
 > ⚠️ **Sem `-e SEIVA_TRUST_FORWARDED_FOR=true`**, todos chegam pelo túnel como a mesma
-> origem (medido):
-> ```console
-> $ curl -s https://…pinggy.net/api/v1/eu
-> {"aparelho":"pc","ip":"10.0.2.2","operadora":"rede local"}
-> ```
-> Ligar isto só quando o único caminho até à app é o túnel.
+> origem (`{"ip":"10.0.2.2","operadora":"rede local"}`). Ligar isto só quando o único
+> caminho até à app é o túnel.
 >
-> ⚠️ **O URL grátis do pinggy traz o IP público do portátil**
-> (`syzag-197-148-40-67…`), e esse URL vai para o QR. O `cloudflare` não traz.
->
-> `delete gateway` (singular) e `delete gateways` funcionam os dois.
+> ⚠️ **O URL grátis do pinggy traz o IP público do portátil** (`kcnua-197-148-40-67…`),
+> e esse URL vai para o QR. O `cloudflare` (6b) não traz.
 
 ---
 
-## 7. Escalar (roteiro do README)
+## 7. Escalar
 
 ```console
-$ kubectl --context delonix-gdg -n gdg get hpa,pods
-NAME                                         REFERENCE           TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
-horizontalpodautoscaler.autoscaling/arvore   Deployment/arvore   cpu: 0%/70%   1         8         1          3d4h
-
-NAME                          READY   STATUS    RESTARTS      AGE
-pod/arvore-857cdfb76b-nmm5d   1/1     Running   6 (23h ago)   3d2h
-pod/cliente-0                 1/1     Running   5 (23h ago)   3d2h
-…
-pod/painel-676d5c5454-qt7f9   1/1     Running   5 (23h ago)   3d2h
 $ kubectl --context delonix-gdg -n gdg scale deploy/arvore --replicas=4
 deployment.apps/arvore scaled
-```
-(Corrido com `--dry-run=server`, para não mexer no cluster: a saída real foi
-`deployment.apps/arvore scaled (server dry run)`. Em palco sai sem o parêntese.)
+$ kubectl --context delonix-gdg -n gdg get hpa,pods
+NAME                                         REFERENCE           TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/arvore   Deployment/arvore   cpu: 1%/70%   1         8         1          2m58s
 
-```console
-$ make hpa
-kubectl --context delonix-gdg apply -f deploy/k8s/hpa.yaml
-horizontalpodautoscaler.autoscaling/arvore unchanged
+NAME                          READY   STATUS    RESTARTS   AGE
+pod/arvore-85f59c7fb7-djbgv   1/1     Running   0          1s
+pod/arvore-85f59c7fb7-hn96g   1/1     Running   0          1s
+pod/arvore-85f59c7fb7-tnt52   1/1     Running   0          1s
+pod/arvore-85f59c7fb7-xj45c   1/1     Running   0          4m46s
+pod/cliente-0                 1/1     Running   0          4m46s
+…
+pod/painel-76c8758985-4m95t   1/1     Running   0          4m46s
 $ kubectl --context delonix-gdg -n gdg get hpa,pods -w
 ```
-(O `-w` fica a correr e acrescenta uma linha por mudança. O HPA já está ligado, por isso
-sai `unchanged`; num cluster novo sai `created`. Alvo: 70% de 250m, com o gerador a 30/s
-mais a ⚡ Rajada.)
+(O `-w` fica a correr e acrescenta uma linha por mudança. Alvo do HPA: 70% de 250m,
+com o gerador a 30/s mais a ⚡ Rajada.)
+
+> ⚠️ **Com o HPA ligado, o `scale` à mão dura pouco**: sem carga, o HPA devolve o
+> `arvore` a 1 réplica ao fim de ~5 min. Para mostrar o `scale`, fazê-lo antes do
+> `make hpa`; com o HPA, mostrar a ⚡ Rajada a subir as réplicas.
 
 ---
 
-## 8. Arrumar
+## 8. Arrumar (depois da palestra; não corrido)
 
 ```console
-$ delonix delete gateway arvore-palco
-tunnel/arvore-palco: removed
-$ delonix cluster stop --name gdg          # pára sem perder nada (só aceita --name)
-$ delonix cluster destroy gdg              # ou apaga de vez
+$ delonix delete gateways gdg-arvore-publico     # fecha o túnel do 6b
+$ delonix cluster stop --name gdg                # pára sem perder nada (só aceita --name)
+$ delonix cluster destroy gdg                    # ou apaga de vez
 ```
-**(não capturado:** o `stop` e o `destroy` parariam o cluster da palestra**.)** Para voltar
-depois do `stop`: `delonix cluster start --name gdg` (ver o passo 0).
 
 ---
 
@@ -648,13 +782,14 @@ depois do `stop`: `delonix cluster start --name gdg` (ver o passo 0).
 | microVMs | IP `192.168.122.x`, colunas `DISK PROVIDER` | IP `10.200.254.x`, colunas `IMAGE BACKEND VCPUS MEMORY STATUS IP AGE UPTIME` |
 | microVMs | `destroy` limpo | sai um `WARN` do nft (rc=0) |
 | IaC | as apiVersions | **certas** |
-| IaC | mudar o `hostPort` dá exit 2 | o plan não compara `hostPort`/`env`: exit 0 |
+| IaC | mudar o `hostPort` dá exit 2 | o plan não compara `hostPort`/`env`: exit 0; mudar a imagem dá exit 2 |
 | Kinds | `devfest`, `k8sVersion: "1.34"`, 1 worker | `gdg`, `1.37.0`, 0 workers, `deploy/delonix/cluster.yaml` |
 | Kinds/deploy | `Environment` + `app deploy -e devfest` | recusado: o `gdg-arvore` não tem `deploy/helm/` |
 | deploy | `plan` do cluster | `the manifest declares nothing` |
+| deploy | `cluster load` dá erro de registry | o erro é do kubelet quando o `apply` vem **antes** do `load` (secção 5) |
 | Gateway | `service: {name, namespace, cluster}` | funciona; falta o `port: 8000` |
 | Gateway | `stack apply` a qualquer altura | com o túnel aberto, o stack `deploy/delonix/` está trancado (`DX-9003`) |
 | init | `delonix init` detecta o projecto | no `gdg-arvore` detecta o `VMfile` e escolhe o `vm init`; usar `init -t rust` numa pasta vazia |
-| compose | `delonix compose up -d` → `healthy em localhost:8080` | o build da imagem falha (`DX-9901 open ns`, 4/4), também pelo `delonix build`; usar a `gdg-arvore:dev` existente (2b) |
+| compose | `delonix compose up -d` → `healthy em localhost:8080` | funciona com o delonix `9f97d5aea`; a porta do ficheiro é a 8000 (ocupada aqui), e o `compose ps` mostra `Running`, sem `healthy` |
 | túnel | `run … delonix-temp:1 -p 8080:80` | `gdg-arvore:dev -p 8080:8000 -e MODO=tudo -e PORT=8000 -e SEIVA_TRUST_FORWARDED_FOR=true` |
 | túnel | URL `lfdhz-devfest.free.pinggy.net` | o URL grátis leva o IP público: `xxxxx-197-148-40-67.free.pinggy.net` |
