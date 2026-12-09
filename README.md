@@ -169,15 +169,20 @@ O `make k8s` faz os passos 2 (sempre com `delonix build`), 5 e 6 de uma vez.
 ### 7. Abrir o painel
 
 ```sh
-make painel     # kubectl port-forward svc/painel → http://127.0.0.1:18090/ (fica a correr)
+# o painel em http://127.0.0.1:18090/ (fica a correr; o resto noutro terminal)
+systemd-inhibit --what=sleep:idle:handle-lid-switch --who=gdg-arvore --why=palestra \
+  delonix cluster --name gdg port-forward -n gdg --address 127.0.0.1 svc/painel 18090:8000
 ```
 
-**Enquanto o `make painel` corre, o portátil não suspende**, nem ao fechar a
-tampa (`systemd-inhibit`; `systemd-inhibit --list` mostra-o como
+O `delonix cluster --name gdg …` passa o resto ao `kubectl` do cluster `gdg`.
+O `make painel` faz o mesmo com o `kubectl --context delonix-gdg`.
+
+**Com o `systemd-inhibit` à frente, o portátil não suspende** enquanto o painel
+corre, nem ao fechar a tampa (`systemd-inhibit --list` mostra-o como
 `gdg-arvore`). Uma suspensão congela o etcd e o apiserver morre por timeout.
 Aconteceu aqui: o portátil suspendeu 15 minutos, e o cluster demorou a voltar
-sozinho, com o controller-manager e o scheduler reiniciados. `make painel
-INIBIR=` desliga esta protecção.
+sozinho, com o controller-manager e o scheduler reiniciados. Sem o
+`systemd-inhibit`, a protecção desaparece.
 
 O Delonix corre o kind **sem root**: do cluster, só a API é publicada no
 portátil (`127.0.0.1:36443`), e o IP do nó não se alcança daqui. Por isso o
@@ -189,7 +194,7 @@ NodePort `30090` não serve, e o painel abre-se com `port-forward`. A porta é
 ### 8. Publicar na Internet: `kind: Gateway`
 
 ```sh
-make publicar                  # delonix stack apply -f deploy/delonix/publicar.yaml
+delonix stack apply -f deploy/delonix/publicar.yaml   # abre o túnel (o `make publicar`)
 delonix get gateways           # o URL público, https://<palavras>.trycloudflare.com
 ```
 
@@ -217,7 +222,7 @@ abre: abri-lo **antes** de mostrar o QR e não o fechar durante a palestra. O
 nada. No fim:
 
 ```sh
-make despublicar               # delonix delete gateways gdg-arvore-publico
+delonix delete gateways gdg-arvore-publico   # fecha o túnel (o `make despublicar`)
 ```
 
 ### 9. Escalar
@@ -233,7 +238,7 @@ a fila desceu para 4 700 em segundos. Na árvore, cada pod novo acende um festã
 ### 10. Arrumar
 
 ```sh
-make despublicar                       # fecha o túnel
+delonix delete gateways gdg-arvore-publico   # fecha o túnel
 delonix cluster stop --name gdg        # pára o cluster, sem perder nada
 delonix cluster destroy gdg            # ou apaga-o de vez
 ```
@@ -315,7 +320,7 @@ Cada toque passa por três portas ([ADR 0004](docs/adr/0004-a-entrada-da-plateia
 
 | Caminho | Como | O que a árvore vê |
 |---|---|---|
-| **Túnel** (recomendado) | `make painel` e `make publicar` (o `kind: Gateway`, passo 8); o URL `https://….trycloudflare.com` vai para o QR | O IP público de cada telemóvel (vem no `X-Forwarded-For`; o painel tem `SEIVA_TRUST_FORWARDED_FOR=true`) e a **operadora** |
+| **Túnel** (recomendado) | o painel do passo 7 e `delonix stack apply -f deploy/delonix/publicar.yaml` (o `kind: Gateway`, passo 8); o URL `https://….trycloudflare.com` vai para o QR | O IP público de cada telemóvel (vem no `X-Forwarded-For`; o painel tem `SEIVA_TRUST_FORWARDED_FOR=true`) e a **operadora** |
 | **Rede da sala** | Telemóveis e portátil na mesma Wi-Fi, e a porta do painel aberta na rede (ver abaixo) | O IP privado de cada telemóvel (`192.168.…`): uma bola por pessoa, operadora «rede local» |
 
 Duas coisas a saber antes de subir ao palco:
@@ -333,7 +338,7 @@ Duas coisas a saber antes de subir ao palco:
   todos aparecem como `127.0.0.1`, «esta máquina». O túnel junta o
   `X-Forwarded-For` antes do `port-forward`, por isso é o caminho recomendado.
 - **O `port-forward` cai** quando o pod do painel reinicia (um `make k8s`, por
-  exemplo). Voltar a correr `make painel`: o túnel continua a apontar para a
+  exemplo). Voltar a correr o `port-forward` do passo 7: o túnel continua a apontar para a
   mesma porta e o URL do QR não muda.
 
 A base de operadoras é a do [iptoasn.com](https://iptoasn.com) (domínio
