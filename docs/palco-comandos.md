@@ -17,6 +17,7 @@ o cluster → a Internet → escalar**.
 | Passo | Em palco | Tempo medido |
 |---|---|---|
 | 0. Preparar (imagem, VM, cluster, metrics-server, deploy, túnel) | não, em casa | ~15 min |
+| 0.6 Depois de um reinício (cluster, painel, túnel) | não, antes de subir | ~2 min |
 | 1. `init` | sim | 13,5 s |
 | 2. Contentor + `compose` | sim | < 1 s cada (`compose` com cache) |
 | 3. Stack IaC | sim | 0,2 s |
@@ -155,6 +156,56 @@ deployment "metrics-server" successfully rolled out
 
 São os passos 5 e 6 abaixo, corridos uma vez em casa, pela ordem **load → apply →
 hpa → painel → publicar**. Em palco repetem-se os que forem mostrados.
+
+### 0.6 Depois de um reinício do portátil (2 min, e o URL muda)
+
+Um reinício pára o cluster e mata o port-forward do painel e o túnel, mas não apaga
+nada: o cluster, as imagens e os deployments continuam lá. Medido a 2026-12-10, depois
+de um reinício às 14:47:
+
+```console
+$ delonix cluster ls
+(no cluster running — 1 stopped; `delonix cluster ls -A` shows them)
+$ delonix get gateways
+NAME                 PROVIDER     LOCAL PORT   PUBLIC URL                                                      STATUS    UPTIME
+gdg-arvore-publico   cloudflare        18090   https://concentration-mechanisms-todd-limit.trycloudflare.com   Stopped   -
+```
+
+Arrancar o cluster (o `start` espera até todos os nós estarem `Ready`):
+
+```console
+$ delonix cluster start --name gdg
+info   starting       nodes running, apiserver not answering yet (0s)
+info   ready          every node Ready (99s)
+info cluster "gdg": ready in 99s
+$ kubectl --context delonix-gdg -n gdg get pods
+NAME                      READY   STATUS    RESTARTS      AGE
+arvore-6cf8578958-wmsdd   1/1     Running   1 (13s ago)   17h
+cliente-0                 1/1     Running   1 (13s ago)   17h
+…
+painel-59549c4778-kzbqj   1/1     Running   1 (13s ago)   17h
+```
+
+Depois o painel, num terminal que fica aberto, e o túnel, noutro:
+
+```console
+$ make painel
+$ make publicar
+delonix stack apply -f deploy/delonix/publicar.yaml
+ • Gateway (1) 🌍
+tunnel/gdg-arvore-publico: running — https://honors-senator-thu-contribute.trycloudflare.com
+ ✓ Gateway (1) 🌍 15.0s
+1 layer(s) in 15.0s
+$ curl -s -o /dev/null -w '%{http_code}\n' https://honors-senator-thu-contribute.trycloudflare.com/plateia
+200
+```
+
+> ⚠️ **O URL público muda a cada `make publicar`**, por isso o QR code tem de ser
+> refeito com o URL novo. Nos primeiros ~20 s o URL novo dá `000`, até o DNS do
+> Cloudflare propagar.
+>
+> ⚠️ O `make publicar` precisa do `make painel` a correr: sem ele, o túnel abre mas o
+> URL dá 502.
 
 ### Portas deste portátil
 
