@@ -28,7 +28,7 @@ images:
       - { src: dist/gdg-arvore,                 dst: /usr/local/bin/gdg-arvore,                   mode: "0755" }
       - { src: dist/dados,                      dst: /usr/local/share/gdg-arvore }
       - { src: deploy/vm/gdg-arvore.service,    dst: /etc/systemd/system/gdg-arvore.service,     mode: "0644" }
-      - { src: cloud-init/user-data,            dst: /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg,   mode: "0644" }
+      - { src: cloud-init/99-gdg-arvore.cfg,            dst: /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg,   mode: "0644" }
 
     services:
       enable: [gdg-arvore]

@@ -48,6 +48,10 @@ vm-image: vmdist ## Constrói a imagem da VM a partir do VMfile (sem rede)
 vm: vmdist ## Constrói e arranca a VM da árvore, publicada em http://arvore.localhost:8180/
 	delonix apply -f deploy/vm/arvore-vm.yaml
 
+.PHONY: vm-completo
+vm-completo: vmdist ## Constrói a imagem do VMfile.completo (precisa de rede: INSTALL)
+	delonix vm image build -f VMfile.completo --network -t gdg-arvore-vm:completo .
+
 .PHONY: up
 up: ## Sobe a app num contentor (modo tudo)
 	docker compose up -d --build

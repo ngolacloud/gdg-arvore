@@ -15,7 +15,7 @@ USER app
 COPY ./dist/gdg-arvore /usr/local/bin/gdg-arvore
 COPY ./dist/dados /usr/local/share/gdg-arvore
 COPY ./deploy/vm/gdg-arvore.service /etc/systemd/system/gdg-arvore.service
-COPY ./cloud-init/user-data /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg
+CLOUDINIT ./cloud-init/99-gdg-arvore.cfg
 RUN chmod 0755 /usr/local/bin/gdg-arvore && install -d -o app -g app /home/app && systemctl enable gdg-arvore.service
 
 VCPUS 2

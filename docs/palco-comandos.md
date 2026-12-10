@@ -472,7 +472,7 @@ USER app
 COPY ./dist/gdg-arvore /usr/local/bin/gdg-arvore
 COPY ./dist/dados /usr/local/share/gdg-arvore
 COPY ./deploy/vm/gdg-arvore.service /etc/systemd/system/gdg-arvore.service
-COPY ./cloud-init/user-data /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg
+CLOUDINIT ./cloud-init/99-gdg-arvore.cfg
 RUN chmod 0755 /usr/local/bin/gdg-arvore && install -d -o app -g app /home/app && systemctl enable gdg-arvore.service
 VCPUS 2
 MEMORY 2G
@@ -569,7 +569,7 @@ images:
       - { src: dist/gdg-arvore,              dst: /usr/local/bin/gdg-arvore,                 mode: "0755" }
       - { src: dist/dados,                   dst: /usr/local/share/gdg-arvore }
       - { src: deploy/vm/gdg-arvore.service, dst: /etc/systemd/system/gdg-arvore.service,   mode: "0644" }
-      - { src: cloud-init/user-data,         dst: /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg, mode: "0644" }
+      - { src: cloud-init/99-gdg-arvore.cfg,         dst: /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg, mode: "0644" }
     services:
       enable: [gdg-arvore]
 ```
@@ -653,7 +653,107 @@ HTTPRoute/arvore-vm: removing
 VirtualMachine/arvore-vm: removing
 ```
 
-O mesmo pelo Makefile: `make vm-image` (vmdist + VMfile) e `make vm` (vmdist + apply).
+O mesmo pelo Makefile: `make vm-image` (vmdist + VMfile), `make vm` (vmdist + apply) e `make vm-completo` (vmdist + VMfile.completo).
+
+**Um VMfile completo.** O `VMfile.completo` usa quase todas as instruções: `SLIM` (sem
+docs, recomendados nem outras línguas), `INSTALL` e `REMOVE` de pacotes, `SSHKEY`,
+`CLOUDINIT`, `AUTOSTART --only` (só arranca a app e o ssh), `BUDGET` (o build falha acima
+de 1 GiB), `HYPERVISOR` e `BOOT direct` (o kernel arranca sem bootloader):
+
+```dockerfile
+FROM ubuntu:24.04
+
+# ── propriedades do disco (aplicadas antes de qualquer passo) ───────────────
+SIZE 10G
+HOSTNAME gdg-arvore
+# o gestor de pacotes nunca instala docs, recomendados nem outras línguas
+SLIM --docs=off --recommends=off --locales=pt,en
+
+# ── pacotes ──────────────────────────────────────────────────────────────────
+INSTALL curl jq
+REMOVE --packages=nano
+
+# ── a conta do serviço e o acesso ────────────────────────────────────────────
+USER app
+# a chave fica em todas as cópias da imagem: para uma imagem pública, usar a seed do `vm create`
+SSHKEY app ~/.ssh/id_ed25519.pub
+
+# ── a app ────────────────────────────────────────────────────────────────────
+COPY ./dist/gdg-arvore /usr/local/bin/gdg-arvore
+COPY ./dist/dados /usr/local/share/gdg-arvore
+COPY ./deploy/vm/gdg-arvore.service /etc/systemd/system/gdg-arvore.service
+RUN chmod 0755 /usr/local/bin/gdg-arvore && install -d -o app -g app /home/app
+ENV APP_ENV=production
+
+# ── primeiro arranque: só valores simples (as listas são da seed do `vm create`)
+CLOUDINIT ./cloud-init/99-gdg-arvore.cfg
+
+# ── o que arranca: a app e o ssh; o resto é desligado (menos a canalização do motor)
+AUTOSTART --only gdg-arvore ssh
+
+# ── o que a VM é por omissão, e quanto pode pesar ────────────────────────────
+VCPUS 2
+MEMORY 2G
+HYPERVISOR cloud-hypervisor
+BUDGET 1G
+BOOT direct --cmdline=console=ttyS0
+LABEL org.opencontainers.image.title=gdg-arvore
+```
+
+O `INSTALL` precisa de rede, por isso este build leva `--network` e **faz-se em casa**:
+demorou 46 s numa corrida e 5 min 28 s noutra, conforme o espelho do Ubuntu.
+
+```console
+$ delonix vm image build -f VMfile.completo --network -t gdg-arvore-vm:completo .
+[1/1] stage-1: FROM ubuntu:24.04
+FROM ubuntu:24.04: official delonix base delonix-vm-base:ubuntu-24.04 (local)
+ ✓ preparing the disk 📦 5.1s
+ ✓ 27 steps inside the guest 🔧 4m41s
+footprint: root filesystem 401.1 MiB, 240 packages — largest: linux-modules-6.8.0-155-generic 37.9 MiB, linux-image-6.8.0-155-generic 14.5 MiB, libc6:amd64 13.1 MiB, grub-common 12.2 MiB, systemd 11.5 MiB
+kernel 6.8.0-155-generic, initrd 8.9 MiB
+AUTOSTART --only disabled 11: e2scrub_reap.service, grub-common.service, grub-initrd-fallback.service, systemd-pstore.service, systemd-timesyncd.service, apt-daily-upgrade.timer, apt-daily.timer, dpkg-db-backup.timer, e2scrub_all.timer, fstrim.timer, motd-news.timer
+ ✓ extracting the kernel and initrd 🐧 17.4s
+ ✓ compacting the image 🗜 8.4s
+gdg-arvore-vm:completo
+$ delonix vm image describe gdg-arvore-vm:completo | grep -E "^(Name|Size|Boot|Default)"
+Name:           gdg-arvore-vm:completo
+Size:           186.9 MiB
+Boot:           direct (kernel 6.8.0-155-generic)
+Default vCPUs:  2
+Default memory: 2G
+Default backend:cloud-hypervisor
+```
+
+Em palco, só o arranque e a prova (a chave do `SSHKEY` entra como `app`):
+
+```console
+$ delonix vm create arvore-completo --disk gdg-arvore-vm:completo --wait
+Creating VM 'arvore-completo'…
+ ✓ preparing the overlay disk 💽 0.1s
+ ✓ configuring the network 🌐 0.2s
+ ✓ starting the VM ▶ 0.2s
+✓ VM 'arvore-completo' started.
+arvore-completo
+info vm 'arvore-completo' is up — ip 10.200.254.64
+…
+$ delonix vm ssh -l app arvore-completo -- 'systemctl is-active gdg-arvore; ps -o user=,comm= -C gdg-arvore; jq --version; dpkg -l nano 2>&1 | tail -1; cat /proc/cmdline; grep APP_ENV /etc/environment'
+active
+app      gdg-arvore
+jq-1.7
+dpkg-query: no packages found matching nano
+root=UUID=71f794f9-f857-4a41-9e11-08daceb8f507 ro console=ttyS0
+APP_ENV=production
+$ delonix vm destroy arvore-completo -f
+…
+```
+
+> ⚠️ **O `AUTOSTART --only` desliga também o ssh**, se não estiver na lista: com
+> `AUTOSTART --only gdg-arvore`, o `ssh.socket` foi desligado e o `vm ssh` deu
+> `Connection refused`. Por isso a linha é `AUTOSTART --only gdg-arvore ssh`.
+>
+> ⚠️ O `vm ssh` entra por omissão como `delonix`, com a chave do `--ssh-key` do `vm create`.
+> Aqui não se passa nenhuma, e a chave vem do `SSHKEY` da imagem: daí o `-l app`.
+
 
 > ⚠️ **Não repetir o `apply` com a VM de pé.** O `plan` diz `2 unchanged`, mas o `apply`
 > volta a construir a imagem e recusa substituí-la debaixo da VM:

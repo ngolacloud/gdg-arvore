@@ -1,0 +1,43 @@
+# VMfile completo da árvore: uma VM pequena, medida e que arranca já a servir.
+#   make vmdist
+#   delonix vm image build -f VMfile.completo --network -t gdg-arvore-vm:completo .
+# --network porque o INSTALL vai buscar pacotes; sem ele o build recusa antes de mexer no disco.
+
+# ── a base: um disco que arranca, verificado por checksum ────────────────────
+FROM ubuntu:24.04
+
+# ── propriedades do disco (aplicadas antes de qualquer passo) ───────────────
+SIZE 10G
+HOSTNAME gdg-arvore
+# o gestor de pacotes nunca instala docs, recomendados nem outras línguas
+SLIM --docs=off --recommends=off --locales=pt,en
+
+# ── pacotes ──────────────────────────────────────────────────────────────────
+INSTALL curl jq
+REMOVE --packages=nano
+
+# ── a conta do serviço e o acesso ────────────────────────────────────────────
+USER app
+# a chave fica em todas as cópias da imagem: para uma imagem pública, usar a seed do `vm create`
+SSHKEY app ~/.ssh/id_ed25519.pub
+
+# ── a app ────────────────────────────────────────────────────────────────────
+COPY ./dist/gdg-arvore /usr/local/bin/gdg-arvore
+COPY ./dist/dados /usr/local/share/gdg-arvore
+COPY ./deploy/vm/gdg-arvore.service /etc/systemd/system/gdg-arvore.service
+RUN chmod 0755 /usr/local/bin/gdg-arvore && install -d -o app -g app /home/app
+ENV APP_ENV=production
+
+# ── primeiro arranque: só valores simples (as listas são da seed do `vm create`)
+CLOUDINIT ./cloud-init/99-gdg-arvore.cfg
+
+# ── o que arranca: a app e o ssh; o resto é desligado (menos a canalização do motor)
+AUTOSTART --only gdg-arvore ssh
+
+# ── o que a VM é por omissão, e quanto pode pesar ────────────────────────────
+VCPUS 2
+MEMORY 2G
+HYPERVISOR cloud-hypervisor
+BUDGET 1G
+BOOT direct --cmdline=console=ttyS0
+LABEL org.opencontainers.image.title=gdg-arvore
