@@ -4,7 +4,8 @@ Validado de **2026-12-09 para 2026-12-10**, a partir de um host limpo (sem o clu
 `gdg`, sem a imagem `gdg-arvore:dev`, sem a imagem da VM, sem túneis), contra o
 `delonix 0.2.1 (9f97d5aea, build de 2026-12-09)` instalado em `/usr/local/bin`, com
 este repositório (`gdg-arvore`) como demo. A secção 8.3 (CVEs) foi corrida de novo a
-2026-12-10 com o `24d345286`, que traz a correcção do scanner.
+2026-12-10 com o `24d345286`, e comparada com o trivy: **o feed que o delonix sabe ler
+está congelado desde Outubro de 2024**, e a secção diz o que isso muda em palco.
 
 **Cada comando vem seguido da saída real dessa corrida**, copiada do terminal. Onde
 uma saída foi encurtada, há `…`. Só os comandos da secção 11 (arrumar) não foram
@@ -46,7 +47,7 @@ commit: 9f97d5aea (+259 commits since v0.2.1) · built: 2026-12-09 · Apache-2.0
 > (`commit: 24d345286 (+261 commits since v0.2.1) · built: 2026-12-10`). Os mais antigos
 > aplicavam a uma imagem Debian 12 as correcções do Debian 13, e a
 > `python:3.12-slim-bookworm` dava 10 CVEs falsos (corrigido no delonix pelos PRs
-> #1327/#1328).
+> #1327/#1328). Mesmo com ele, ler a secção 8.3 antes de mostrar um «0».
 
 ### 0.1 A imagem da app (7 min, nunca em palco)
 
@@ -859,56 +860,68 @@ $ delonix image sbom gdg-arvore:dev | head -12
 (A provenance diz de que imagens base, fixadas por digest, saiu a build. O SBOM é um
 documento SPDX 2.3 com os 11 pacotes do sistema da distroless.)
 
-### 8.3 CVEs: primeiro o feed, depois o scan (o feed em casa)
+### 8.3 CVEs: o scan funciona, mas o feed que ele lê parou em 2024
 
-Sem feed, o scan usa uma base de exemplo de 5 entradas, e diz que o resultado não vale.
-Repara que já sabe que a imagem é Debian 12 e sugere o feed certo:
+> ⚠️ **Não mostrar um «0 vulnerabilities» do delonix como se a imagem estivesse limpa.**
+> O OSV deixou de actualizar os feeds por release: o `Debian:12/all.zip` tem 29 492
+> registos e o mais novo é de **2024-10-04**. O feed vivo é o `Debian/all.zip`
+> (actualizado hoje), mas o delonix `24d345286` recusa-o com
+> `error[DX-1419] invalid argument: OSV zip feed: zip64 is not supported`. A correcção
+> está a ser feita no delonix (ramo `fix/scan-feeds-vivos-e-cobertura`, ainda não
+> fundido). Até ela estar instalada, um «0» quer dizer só «nenhum CVE de antes de
+> Outubro de 2024».
 
-```console
-$ delonix image scan gdg-arvore:dev
-Vulnerability Scan · 7117119779ac
-  SBOM: 11 package(s) · Debian:12   advisories: 5   vulnerabilities: 0
-  CRITICAL 0   HIGH 0   MEDIUM 0   LOW 0
-  database source: EMBEDDED database (placeholder) (5 advisories)
-warning EMBEDDED CVE database (placeholder, 5 entries) — NOT a real feed; a "no vulnerabilities" is not to be trusted. Sync: `delonix image scan --update --feed https://osv-vulnerabilities.storage.googleapis.com/Debian:12/all.zip`
-  no matches in the placeholder database (not conclusive)
-```
-
-O feed (em casa, uma vez):
+O que o delonix diz hoje, com o único feed Debian que consegue ler:
 
 ```console
 $ delonix image scan --update --feed https://osv-vulnerabilities.storage.googleapis.com/Debian:12/all.zip
 syncing the CVE feed from https://osv-vulnerabilities.storage.googleapis.com/Debian:12/all.zip…
 → OSV zip export detected: 108256 advisories converted (Alpine/Debian/Ubuntu)
 advisories database synced: 108202 entries (108197 new) from https://osv-vulnerabilities.storage.googleapis.com/Debian:12/all.zip
-```
-
-Em palco, a imagem da demo e uma base Debian actual:
-
-```console
 $ delonix image scan gdg-arvore:dev
 Vulnerability Scan · 7117119779ac
   SBOM: 11 package(s) · Debian:12   advisories: 108202   vulnerabilities: 0
   CRITICAL 0   HIGH 0   MEDIUM 0   LOW 0
   database source: synced from https://osv-vulnerabilities.storage.googleapis.com/Debian:12/all.zip (108202 advisories)
   ✔ no known vulnerabilities
-$ delonix image scan --fail-on medium gdg-arvore:dev >/dev/null; echo "exit=$?"
-exit=0
-$ delonix image scan python:3.12-slim-bookworm
-Vulnerability Scan · f4a31709c79e
-  SBOM: 105 package(s) · Debian:12   advisories: 108202   vulnerabilities: 0
-  CRITICAL 0   HIGH 0   MEDIUM 0   LOW 0
-  database source: synced from https://osv-vulnerabilities.storage.googleapis.com/Debian:12/all.zip (108202 advisories)
-  ✔ no known vulnerabilities
+$ delonix image scan --update --feed https://osv-vulnerabilities.storage.googleapis.com/Debian/all.zip
+syncing the CVE feed from https://osv-vulnerabilities.storage.googleapis.com/Debian/all.zip…
+error[DX-1419] invalid argument: OSV zip feed: zip64 is not supported
 ```
 
-E para mostrar o scan **a encontrar** alguma coisa: a `debian:12.0`, de Junho de 2023,
-que nunca recebeu as correcções que vieram depois (0,9 s; o pull em casa):
+E o que o trivy 0.76.2 encontra na mesma imagem, com dados actuais:
+
+```console
+$ trivy image -q --input gdg-arvore.tar --scanners vuln
+gdg-arvore.tar (debian 12.15)
+Total: 85 (UNKNOWN: 7, LOW: 27, MEDIUM: 49, HIGH: 2, CRITICAL: 0)
+```
+
+Destes 85, **20 já têm correcção**, e todos foram publicados em 2026, depois de o feed
+parar. Os dois `HIGH`:
+
+```
+HIGH  libssl3  3.0.20-1~deb12u2  →  3.0.22-1~deb12u2  CVE-2026-84782   (2026-09-29)
+HIGH  libc6    2.36-9+deb12u14   →  2.36-9+deb12u15   CVE-2026-136270  (2026-12-08)
+```
+
+A causa é a **base da imagem estar desactualizada**: a `python:3.12-slim-bookworm` já
+traz o `libssl3 3.0.22`. É uma boa história para o palco: o scan aponta, e um rebuild
+com a base actual corrige.
+
+| imagem | delonix (feed congelado) | trivy: total | trivy: com correcção |
+|---|---|---|---|
+| `gdg-arvore:dev` | 0 | 85 | 20 (2 HIGH) |
+| `python:3.12-slim-bookworm` | 0 | 398 | 57 |
+| `debian:12.0` | 60 achados (28 CVEs) | 393 | 189 |
+
+O que se pode mostrar com o delonix hoje é o scan **a encontrar** alguma coisa, na
+`debian:12.0`, de Junho de 2023 (0,9 s; o pull em casa):
 
 ```console
 $ delonix pull debian:12.0
 3676c78a12ad
-$ delonix image scan debian:12.0 | head -12
+$ delonix image scan debian:12.0 | head -8
 Vulnerability Scan · 3676c78a12ad
   SBOM: 88 package(s) · Debian:12   advisories: 108202   vulnerabilities: 60
   CRITICAL 0   HIGH 0   MEDIUM 60   LOW 0
@@ -917,21 +930,19 @@ SEVERITY   PACKAGE            VERSION         FIXED                   CVE
 Medium     tar                1.34+dfsg-1.2   1.34+dfsg-1.2+deb12u1   CVE-2022-48303
 Medium     tar                1.34+dfsg-1.2   1.34+dfsg-1.2+deb12u1   CVE-2023-39804
 Medium     libc-bin           2.36-9          2.36-9+deb12u3          CVE-2023-4527
-Medium     libc6              2.36-9          2.36-9+deb12u3          CVE-2023-4527
-Medium     perl-base          5.36.0-7        5.36.0-7+deb12u1        CVE-2023-47038
-Medium     libc-bin           2.36-9          2.36-9+deb12u3          CVE-2023-4806
-Medium     libc6              2.36-9          2.36-9+deb12u3          CVE-2023-4806
 $ delonix image scan --fail-on medium debian:12.0 >/dev/null; echo "exit=$?"
 exit=1
 ```
 
-> São 60 achados de 28 CVEs, porque cada CVE aparece em todos os pacotes do mesmo
-> pacote fonte (o `libc6` e o `libc-bin` vêm ambos do `glibc`). Os 28 são exactamente
-> os que o `dpkg --compare-versions` do hospedeiro dá contra o mesmo feed. O
-> `--fail-on medium` com exit 1 é o que trava um pipeline de CI.
+> São 60 achados de 28 CVEs (cada CVE aparece em todos os pacotes do mesmo pacote
+> fonte). Os 28 são exactamente os que o `dpkg --compare-versions` do hospedeiro dá
+> contra o mesmo feed congelado: o algoritmo está certo, faltam os dados. Tudo sai
+> `Medium` porque o feed não traz pontuação CVSS e destes 28 avisos nenhum tem uma
+> urgência que a mude.
 >
-> ⚠️ **Tudo sai `Medium`** porque o Debian não dá uma pontuação CVSS, e destes 28 avisos
-> nenhum traz uma urgência que a mude: 23 dizem «not yet assigned» e 5 vêm sem urgência.
+> Sem nenhum feed, o scan usa uma base de exemplo de 5 entradas e avisa que o resultado
+> não vale. Esse aviso sugere o `Debian:12/all.zip`, o feed congelado: é a mesma
+> correcção em curso no delonix.
 
 ### 8.4 Publicar, assinar, verificar e anexar (no registry local)
 
