@@ -21,6 +21,7 @@ o cluster → a Internet → escalar**.
 | 2. Contentor + `compose` | sim | < 1 s cada (`compose` com cache) |
 | 3. Stack IaC | sim | 0,2 s |
 | 4. microVM | sim | 9 s + ~10 s até ao ssh |
+| 4b. A nossa VM (VMfile, vm.yaml, manifest) | sim | build 16–23 s, VM 14 s, `apply` 15 s |
 | 5. Cluster: load + deploy | sim | 1 s + 12 s até `Running` |
 | 6. Gateway (URL público) | sim | 3 s (pinggy), 16 s (cloudflare) |
 | 7. Escalar | sim | 1 s |
@@ -454,6 +455,222 @@ destroyed palco — 5 artifact(s), 17.6 MiB freed
 >
 > ⚠️ O `WARN` do nft aparece no ecrã, mas o comando termina com rc=0 e a VM é apagada.
 > Repetiu-se nas duas corridas. Não o esconder: dizer que é um aviso de limpeza.
+
+### 4b. A nossa própria VM, escrita como um Dockerfile: `VMfile`, `vm.yaml` e o manifest
+
+A VM do passo 4 vem de uma imagem pública. Esta é **construída a partir do código da
+árvore**, com uma receita que se lê como um Dockerfile: `FROM`, `USER`, `COPY`, `RUN`.
+O resultado é um disco qcow2 que arranca e já serve a app, como um serviço systemd.
+
+O `VMfile` do repositório (sem os comentários):
+
+```dockerfile
+FROM ubuntu:24.04
+SIZE 10G
+HOSTNAME gdg-arvore
+USER app
+COPY ./dist/gdg-arvore /usr/local/bin/gdg-arvore
+COPY ./dist/dados /usr/local/share/gdg-arvore
+COPY ./deploy/vm/gdg-arvore.service /etc/systemd/system/gdg-arvore.service
+COPY ./cloud-init/user-data /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg
+RUN chmod 0755 /usr/local/bin/gdg-arvore && install -d -o app -g app /home/app && systemctl enable gdg-arvore.service
+VCPUS 2
+MEMORY 2G
+LABEL org.opencontainers.image.title=gdg-arvore
+```
+
+O motor confere os ficheiros **antes** de descarregar ou construir o que for:
+
+```console
+$ delonix vm image build -f VMfile -t gdg-arvore-vm:1 .
+error[DX-4000] no such file to copy into the image:
+  COPY ./dist/gdg-arvore (step 2 of stage-1) — ./dist/gdg-arvore
+  COPY ./dist/dados (step 3 of stage-1) — ./dist/dados
+Nothing was downloaded or built — these are paths on this machine, and they are checked before the base image is fetched. Produce them first (a build rule of the project, e.g. `make dist`) or correct the recipe.
+```
+
+O `make vmdist` tira o binário e os dados da imagem de contentor (6 s), e o build da VM
+corre **sem rede** (23 s):
+
+```console
+$ make vmdist
+rm -rf dist && mkdir -p dist
+delonix rm -f gdg-arvore-vmdist >/dev/null 2>&1 || true
+delonix create --name gdg-arvore-vmdist gdg-arvore:dev >/dev/null
+delonix cp gdg-arvore-vmdist:/usr/local/bin/gdg-arvore dist/gdg-arvore
+delonix cp gdg-arvore-vmdist:/usr/local/share/gdg-arvore dist/dados
+delonix rm -f gdg-arvore-vmdist >/dev/null
+ls -l dist dist/dados
+dist:
+total 7440
+drwxrwxr-x 2 walter walter    4096 Dec 10 12:39 dados
+-rwxrwxr-x 1 walter walter 7612608 Dec 10 12:39 gdg-arvore
+
+dist/dados:
+total 10700
+-rw-rw-r-- 1 walter walter 10955454 Dec 10 12:39 ip2asn-combined.tsv.gz
+$ delonix vm image build -f VMfile -t gdg-arvore-vm:1 .
+[1/1] stage-1: FROM ubuntu:24.04
+FROM ubuntu:24.04: official delonix base delonix-vm-base:ubuntu-24.04 (local)
+ ✓ preparing the disk 📦 5.1s
+ ✓ 18 steps inside the guest 🔧 5.0s
+footprint: root filesystem 393.9 MiB, 228 packages — largest: linux-modules-6.8.0-155-generic 37.9 MiB, linux-image-6.8.0-155-generic 14.5 MiB, libc6:amd64 13.1 MiB, grub-common 12.2 MiB, systemd 11.5 MiB
+kernel 6.8.0-155-generic, initrd 8.9 MiB
+ ✓ compacting the image 🗜 9.1s
+gdg-arvore-vm:1
+$ delonix vm image ls | grep -E "NAME|gdg-arvore"
+NAME                                      DISTRO             TYPE         KERNEL              K8S    DEFAULTS   CREATED                 SIZE
+gdg-arvore-vm:1                           ubuntu:24.04       cloud-init   6.8.0-155-generic   -      2cpu/2G    2026-12-10 12:37   185.0 MiB
+```
+
+Arrancar uma VM a partir dela (14 s), e a app já está a correr como o utilizador `app`:
+
+```console
+$ delonix vm create arvore --disk gdg-arvore-vm:1 --ssh-key @$HOME/.ssh/id_ed25519.pub --wait
+Creating VM 'arvore'…
+ ✓ preparing the overlay disk 💽 0.1s
+ ✓ configuring the network 🌐 0.2s
+ ✓ starting the VM ▶ 0.1s
+✓ VM 'arvore' started.
+arvore
+info vm 'arvore' is up — ip 10.200.254.211
+…
+$ delonix vm ls | grep -E "NAME|arvore"
+NAME     IMAGE             BACKEND            VCPUS   MEMORY   STATUS    IP               AGE              UPTIME
+arvore   gdg-arvore-vm_1   cloud-hypervisor       2   2G       Running   10.200.254.211   34 seconds ago   Up 34 seconds
+$ delonix vm ssh arvore -- 'systemctl is-active gdg-arvore; ps -o user=,comm= -C gdg-arvore; ss -ltn | grep 8000'
+active
+app      gdg-arvore
+LISTEN 0      128          0.0.0.0:8000      0.0.0.0:*
+$ delonix vm destroy arvore -f
+…
+destroyed arvore — 5 artifact(s), 19.7 MiB freed
+```
+
+**O mesmo, em YAML.** O `vm.yaml` descreve a mesma VM no estilo de um `compose.yaml`
+(contas, ficheiros e serviços por nome), e o `vm image build .` usa-o sem mais nada
+(16 s). Sem os comentários:
+
+```yaml
+version: 1
+images:
+  gdg-arvore:
+    distro: ubuntu
+    release: "24.04"
+    tag: gdg-arvore-vm:yaml
+    size: 10G
+    hostname: gdg-arvore
+    vcpus: 2
+    memory: 2G
+    network: false
+    users:
+      - name: app
+    files:
+      - { src: dist/gdg-arvore,              dst: /usr/local/bin/gdg-arvore,                 mode: "0755" }
+      - { src: dist/dados,                   dst: /usr/local/share/gdg-arvore }
+      - { src: deploy/vm/gdg-arvore.service, dst: /etc/systemd/system/gdg-arvore.service,   mode: "0644" }
+      - { src: cloud-init/user-data,         dst: /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg, mode: "0644" }
+    services:
+      enable: [gdg-arvore]
+```
+
+```console
+$ delonix vm image build .
+info building from ./vm.yaml (a VMfile is also here — `-f ./VMfile` builds it instead)
+building 'gdg-arvore' as gdg-arvore-vm:yaml
+[1/1] stage-1: FROM ubuntu:24.04
+FROM ubuntu:24.04: official delonix base delonix-vm-base:ubuntu-24.04 (local)
+ ✓ preparing the disk 📦 2.5s
+ ✓ 31 steps inside the guest 🔧 6.0s
+…
+ ✓ compacting the image 🗜 5.5s
+gdg-arvore-vm:yaml
+```
+
+**E declarado, com plan antes do apply.** O `deploy/vm/arvore-vm.yaml` junta um
+`kind: VirtualMachine` com `spec.build` (o VMfile) e uma `kind: HTTPRoute` na porta
+8180. Um só `apply` constrói a imagem, cria a VM e publica a app (15 s):
+
+```yaml
+apiVersion: compute.delonix.io/v1beta1
+kind: VirtualMachine
+metadata: { name: arvore-vm }
+spec:
+  build: { context: ../.., file: VMfile, tag: "gdg-arvore-vm:1" }
+  vcpus: 2
+  memory: 2G
+---
+apiVersion: networking.delonix.io/v1beta1
+kind: HTTPRoute
+metadata: { name: arvore-vm }
+spec:
+  entrypoints: [{ port: 8180 }]
+  rules:
+    - host: arvore.localhost
+      paths: [{ path: /, backend: { service: arvore-vm, port: 8000 } }]
+```
+
+```console
+$ delonix plan -f deploy/vm/arvore-vm.yaml
+Plan for stack "vm"  (manifest: deploy/vm/arvore-vm.yaml)
+
+  +   VirtualMachine/arvore-vm
+  +   HTTPRoute/arvore-vm
+
+Summary: 2 to create
+$ delonix apply -f deploy/vm/arvore-vm.yaml
+[1/1] stage-1: FROM ubuntu:24.04
+FROM ubuntu:24.04: official delonix base delonix-vm-base:ubuntu-24.04 (local)
+ ✓ preparing the disk 📦 3.5s
+ ✓ 18 steps inside the guest 🔧 4.1s
+…
+gdg-arvore-vm:1
+ ✓ building gdg-arvore-vm:1 🔨 13.8s
+vm/arvore-vm: ensured
+ ✓ VirtualMachine (1) 🖥 14.2s
+httproute: proxy started (#787103) in the holder's netns
+httproute: 1 route(s) on 1 listener(s) — proxy serving
+ ✓ HTTPRoute (1) 🔀 0.4s
+2 layer(s) in 14.6s
+$ curl -s http://arvore.localhost:8180/api/v1/eu
+delonix: backend 10.200.254.64:8000 unreachable: client error (Connect)
+$ curl -s http://arvore.localhost:8180/ | grep -o '<title>.*</title>'      # ~10 s depois
+<title>GDG-Luanda (Delonix) — a árvore de pedidos</title>
+$ delonix get httproutes
+httproute: proxy SERVING (holder) — 1 listener(s), 1 route(s)
+  listener :8180
+  arvore.localhost / → 10.200.254.64:8000
+$ delonix plan -f deploy/vm/arvore-vm.yaml --detailed-exitcode; echo "exit=$?"
+Plan for stack "vm"  (manifest: deploy/vm/arvore-vm.yaml)
+
+  =   VirtualMachine/arvore-vm
+  =   HTTPRoute/arvore-vm
+
+Summary: 2 unchanged
+exit=0
+$ delonix stack destroy -f deploy/vm/arvore-vm.yaml
+HTTPRoute/arvore-vm: removing
+VirtualMachine/arvore-vm: removing
+```
+
+O mesmo pelo Makefile: `make vm-image` (vmdist + VMfile) e `make vm` (vmdist + apply).
+
+> ⚠️ **Não repetir o `apply` com a VM de pé.** O `plan` diz `2 unchanged`, mas o `apply`
+> volta a construir a imagem e recusa substituí-la debaixo da VM:
+> `error[DX-5000] conflict: VM image 'gdg-arvore-vm:1' is the base disk of 1 VM(s):
+> arvore-vm`. Para mudar a VM: `stack destroy` e `apply` de novo.
+>
+> ⚠️ **Os primeiros ~10 s depois do `apply` dão `backend … unreachable`**: a VM está de
+> pé, mas a app ainda está a arrancar. Esperar, ou mostrar primeiro o `get httproutes`.
+>
+> ⚠️ O `expose:` do `VirtualMachine` publicaria a app com uma linha, mas usa sempre a
+> porta 80, que neste portátil está ocupada (`cannot publish :80`). Por isso o manifest
+> usa uma `HTTPRoute` explícita na 8180. O manifest não leva chave SSH, por isso aqui o
+> `vm ssh` dá `Permission denied`; para entrar, usar o caminho do `vm create`.
+>
+> ⚠️ O cloud-init de uma imagem só pode ter valores simples. As listas (`write_files`,
+> `runcmd`, `users`) são substituídas pela seed de cada `vm create`, e o build avisa. Por
+> isso a unidade systemd e a conta `app` vêm do VMfile, e não do cloud-init.
 
 ---
 
@@ -1363,6 +1580,7 @@ $ delonix cluster destroy gdg                    # ou apaga de vez
 | microVMs | VM `dev` | já existe; usar `palco` |
 | microVMs | IP `192.168.122.x`, colunas `DISK PROVIDER` | IP `10.200.254.x`, colunas `IMAGE BACKEND VCPUS MEMORY STATUS IP AGE UPTIME` |
 | microVMs | `destroy` limpo | sai um `WARN` do nft (rc=0) |
+| VMfile | o `VMfile` e o `vm.yaml` do repositório | não construíam: faltava o `dist/`, o `RUN apt-get` e os `packages` pediam rede, a conta `app` só existia no primeiro arranque e a unidade systemd vinha numa lista do cloud-init que a seed substitui |
 | IaC | as apiVersions | **certas** |
 | IaC | mudar o `hostPort` dá exit 2 | o plan não compara `hostPort`/`env`: exit 0; mudar a imagem dá exit 2 |
 | Kinds | `devfest`, `k8sVersion: "1.34"`, 1 worker | `gdg`, `1.37.0`, 0 workers, `deploy/delonix/cluster.yaml` |

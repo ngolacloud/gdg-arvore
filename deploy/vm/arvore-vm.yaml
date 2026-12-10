@@ -1,0 +1,30 @@
+# A VM da árvore, declarada: o `apply` constrói a imagem a partir do VMfile,
+# cria a VM e publica a app pelo proxy de HTTPRoute.
+#   make vmdist                                   # dist/: o binário e os dados
+#   delonix apply -f deploy/vm/arvore-vm.yaml     # build + VM + rota
+#   curl http://arvore.localhost:8180/
+apiVersion: compute.delonix.io/v1beta1
+kind: VirtualMachine
+metadata:
+  name: arvore-vm
+spec:
+  build:
+    context: ../..          # relativo a ESTE ficheiro: a raiz do repositório
+    file: VMfile
+    tag: gdg-arvore-vm:1
+  vcpus: 2
+  memory: 2G
+---
+# O `expose:` do VirtualMachine publica sempre na porta 80 (ocupada neste
+# portátil); uma HTTPRoute explícita escolhe a porta.
+apiVersion: networking.delonix.io/v1beta1
+kind: HTTPRoute
+metadata:
+  name: arvore-vm
+spec:
+  entrypoints: [{ port: 8180 }]
+  rules:
+    - host: arvore.localhost
+      paths:
+        - path: /
+          backend: { service: arvore-vm, port: 8000 }

@@ -1,55 +1,37 @@
-# vm.yaml — declarative microVM image specification
-#
-# Alternative to VMfile: `delonix vm image build -f vm.yaml -t gdg-arvore:latest .`
-# This file uses compose-style YAML instead of Dockerfile syntax.
-#
-# Every relative path is relative to this file's directory.
+# vm.yaml — a mesma VM do VMfile, em YAML (estilo compose):
+#   make vmdist
+#   delonix vm image build .            # constrói todas as imagens declaradas aqui
+# Sem rede durante o build: o mesmo ficheiro dá sempre o mesmo disco.
+# Os caminhos relativos contam a partir desta pasta.
 
 version: 1
 
 images:
   gdg-arvore:
-    # ── base ──────────────────────────────────────────────────────
     distro: ubuntu
-    release: "26.04"
-    tag: gdg-arvore:latest
+    release: "24.04"
+    tag: gdg-arvore-vm:yaml
     size: 10G
 
-    # ── defaults recorded in the image (used by `vm create`) ─────
+    # valores por omissão que o `vm create` usa
     hostname: gdg-arvore
     vcpus: 2
     memory: 2G
 
-    # ── build-time network. false: reproducible, true: reach internet
     network: false
 
-    # ── content ───────────────────────────────────────────────────
-    packages:
-      upgrade: false
-      install: [ca-certificates, curl]
+    # a conta do serviço nasce no build (a unidade systemd chama-a pelo nome)
+    users:
+      - name: app
 
     files:
-      - src: dist/gdg-arvore
-        dst: /usr/local/bin/gdg-arvore
-        mode: "0755"
-      - src: cloud-init/user-data
-        dst: /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg
-        mode: "0644"
+      - { src: dist/gdg-arvore,                 dst: /usr/local/bin/gdg-arvore,                   mode: "0755" }
+      - { src: dist/dados,                      dst: /usr/local/share/gdg-arvore }
+      - { src: deploy/vm/gdg-arvore.service,    dst: /etc/systemd/system/gdg-arvore.service,     mode: "0644" }
+      - { src: cloud-init/user-data,            dst: /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg,   mode: "0644" }
 
-    env:
-      APP_ENV: production
-
-    # ── first boot ────────────────────────────────────────────────
-    cloud_init: cloud-init/user-data
-
-    # ── housekeeping (defaults; say false to keep) ────────────────
-    cleanup:
-      package_cache: true
-      logs: true
-      history: true
-      tmp: true
-      machine_id: true
-      ssh_host_keys: false
+    services:
+      enable: [gdg-arvore]
 
     labels:
       org.opencontainers.image.title: gdg-arvore

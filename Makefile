@@ -30,6 +30,24 @@ build: ## Build the release binary
 image: ## Build the container image with Delonix
 	delonix build -t $(IMAGE) .
 
+.PHONY: vmdist
+vmdist: ## Tira o binário e os dados da imagem para dist/ (o que o VMfile e o vm.yaml copiam)
+	rm -rf dist && mkdir -p dist
+	delonix rm -f gdg-arvore-vmdist >/dev/null 2>&1 || true
+	delonix create --name gdg-arvore-vmdist $(IMAGE) >/dev/null
+	delonix cp gdg-arvore-vmdist:/usr/local/bin/gdg-arvore dist/gdg-arvore
+	delonix cp gdg-arvore-vmdist:/usr/local/share/gdg-arvore dist/dados
+	delonix rm -f gdg-arvore-vmdist >/dev/null
+	ls -l dist dist/dados
+
+.PHONY: vm-image
+vm-image: vmdist ## Constrói a imagem da VM a partir do VMfile (sem rede)
+	delonix vm image build -f VMfile -t gdg-arvore-vm:1 .
+
+.PHONY: vm
+vm: vmdist ## Constrói e arranca a VM da árvore, publicada em http://arvore.localhost:8180/
+	delonix apply -f deploy/vm/arvore-vm.yaml
+
 .PHONY: up
 up: ## Sobe a app num contentor (modo tudo)
 	docker compose up -d --build

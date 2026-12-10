@@ -1,0 +1,20 @@
+[Unit]
+Description=gdg-arvore — a árvore de pedidos
+Documentation=http://localhost:8000/health/live
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=app
+WorkingDirectory=/home/app
+Environment=MODO=tudo PORT=8000 APP_ENV=production
+ExecStart=/usr/local/bin/gdg-arvore
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30s
+KillMode=mixed
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target

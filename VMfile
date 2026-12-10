@@ -1,21 +1,23 @@
 FROM ubuntu:24.04
 
-# VMfile — a bootable qcow2, built from Ubuntu cloud image.
-#   delonix vm image build -t gdg-arvore:latest .
+# VMfile — a VM da árvore, escrita como um Dockerfile:
+#   make vmdist                                   # dist/: o binário e os dados, tirados da imagem gdg-arvore:dev
+#   delonix vm image build -f VMfile -t gdg-arvore-vm:1 .
+# Sem rede durante o build: o mesmo VMfile dá sempre o mesmo disco.
 
 SIZE 10G
 HOSTNAME gdg-arvore
 
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
-
-# Copy the built binary and cloud-init configuration
-COPY ./dist/gdg-arvore /usr/local/bin/gdg-arvore
-COPY ./cloud-init/user-data /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg
-
-ENV APP_ENV=production
-
+# A conta do serviço nasce no build, não no primeiro arranque: a unidade
+# systemd chama-a pelo nome.
 USER app
+
+COPY ./dist/gdg-arvore /usr/local/bin/gdg-arvore
+COPY ./dist/dados /usr/local/share/gdg-arvore
+COPY ./deploy/vm/gdg-arvore.service /etc/systemd/system/gdg-arvore.service
+COPY ./cloud-init/user-data /etc/cloud/cloud.cfg.d/99-gdg-arvore.cfg
+RUN chmod 0755 /usr/local/bin/gdg-arvore && install -d -o app -g app /home/app && systemctl enable gdg-arvore.service
+
 VCPUS 2
 MEMORY 2G
 LABEL org.opencontainers.image.title=gdg-arvore

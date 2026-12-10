@@ -6,3 +6,5 @@
 # A base de operadoras é descarregada (`make asn`), não versionada.
 /dados/*
 !/dados/.gitkeep
+# O binário e os dados para a VM (`make vmdist`), tirados da imagem.
+/dist
