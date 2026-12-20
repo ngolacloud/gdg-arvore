@@ -41,6 +41,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "aws-lc-rs"
+version = "1.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"
+dependencies = [
+ "aws-lc-sys",
+ "untrusted 0.7.1",
+ "zeroize",
+]
+
+[[package]]
+name = "aws-lc-sys"
+version = "0.48.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563"
+dependencies = [
+ "cc",
+ "cmake",
+ "dunce",
+ "pkg-config",
+]
+
+[[package]]
 name = "axum"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -138,6 +161,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
 dependencies = [
  "find-msvc-tools",
+ "jobserver",
+ "libc",
  "shlex",
 ]
 
@@ -161,7 +186,16 @@ checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
- "rand_core",
+ "rand_core 0.10.1",
+]
+
+[[package]]
+name = "cmake"
+version = "0.1.58"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
@@ -227,6 +261,12 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "equivalent"
@@ -313,7 +353,7 @@ dependencies = [
  "http-body-util",
  "qrcode",
  "reqwest",
- "seiva-http",
+ "seiva-http 0.2.6",
  "seiva-server",
  "serde",
  "serde_json",
@@ -356,7 +396,7 @@ dependencies = [
  "js-sys",
  "libc",
  "r-efi",
- "rand_core",
+ "rand_core 0.10.1",
  "wasm-bindgen",
 ]
 
@@ -607,6 +647,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "jobserver"
+version = "0.1.36"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
+dependencies = [
+ "getrandom 0.4.3",
+ "libc",
+]
+
+[[package]]
 name = "js-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -630,6 +680,24 @@ dependencies = [
  "serde",
  "serde_json",
  "simple_asn1",
+]
+
+[[package]]
+name = "jsonwebtoken"
+version = "10.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eba32bfb4ffdeaca3e34431072faf01745c9b26d25504aa7a6cf5684334fc4fc"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "getrandom 0.2.17",
+ "js-sys",
+ "pem",
+ "serde",
+ "serde_json",
+ "signature",
+ "simple_asn1",
+ "zeroize",
 ]
 
 [[package]]
@@ -792,6 +860,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
+name = "pkg-config"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
 name = "portable-atomic"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -906,7 +980,16 @@ checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
 dependencies = [
  "chacha20",
  "getrandom 0.4.3",
- "rand_core",
+ "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rand_core"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
+dependencies = [
+ "getrandom 0.2.17",
 ]
 
 [[package]]
@@ -921,7 +1004,7 @@ version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
 dependencies = [
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -998,7 +1081,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted",
+ "untrusted 0.9.0",
  "windows-sys 0.52.0",
 ]
 
@@ -1040,7 +1123,7 @@ checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
 dependencies = [
  "ring",
  "rustls-pki-types",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -1062,9 +1145,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3484ecc7170ceb1e1f8609ba72066345a1e8063e4a01ac0cf8be7400dc2cc0b2"
 dependencies = [
  "inventory",
- "seiva-macros",
- "seiva-ports",
- "seiva-worker",
+ "seiva-macros 0.2.6",
+ "seiva-ports 0.2.6",
+ "seiva-worker 0.2.6",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "seiva"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4685b0035a8b36f25c5b4f6d3fdc0fe6d4e973a9407698dd6cfcc0f6472a9310"
+dependencies = [
+ "inventory",
+ "seiva-macros 0.4.0",
+ "seiva-ports 0.4.0",
+ "seiva-worker 0.4.0",
  "serde",
  "serde_json",
  "thiserror",
@@ -1073,9 +1172,9 @@ dependencies = [
 
 [[package]]
 name = "seiva-config"
-version = "0.2.6"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "781ffcdc3a0abcc35ea0c559adf18434ef747ac644bbf65890dae1f448e52d06"
+checksum = "299508d8a985fb1ee2e87675b4bddc6f5ce8baef4c115b086aea114b2c7bef5e"
 
 [[package]]
 name = "seiva-contract"
@@ -1084,7 +1183,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "251739a8ce0f162685eadc76f765d96415fdb79644f10b318eae1e5987da8539"
 dependencies = [
  "http",
- "seiva-ports",
+ "seiva-ports 0.2.6",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "seiva-contract"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0562cf74c43fa4554d1cfa787fcceb81f8e52b2395f6a6e7a6caa6af92760071"
+dependencies = [
+ "http",
+ "seiva-ports 0.4.0",
  "serde_json",
  "tracing",
 ]
@@ -1095,7 +1206,16 @@ version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "845091a6f218bbc864874380a459a3eadf5d18ac68de585a799aaea97cbcaefa"
 dependencies = [
- "seiva-ports",
+ "seiva-ports 0.2.6",
+]
+
+[[package]]
+name = "seiva-cqrs"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f7e89032cfaa1b81de40318f7fa8ce727a0f642e3c5665ea422ed920dfd1b43"
+dependencies = [
+ "seiva-ports 0.4.0",
 ]
 
 [[package]]
@@ -1106,12 +1226,12 @@ checksum = "c7ba59576c74be2627d4cb961c7792692bd5f82449d2374e2ff6c26be685be06"
 dependencies = [
  "axum",
  "metrics",
- "seiva",
- "seiva-contract",
- "seiva-cqrs",
- "seiva-identity",
- "seiva-openapi",
- "seiva-ports",
+ "seiva 0.2.6",
+ "seiva-contract 0.2.6",
+ "seiva-cqrs 0.2.6",
+ "seiva-identity 0.2.6",
+ "seiva-openapi 0.2.6",
+ "seiva-ports 0.2.6",
  "serde",
  "serde_ignored",
  "serde_json",
@@ -1122,12 +1242,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "seiva-http"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf4ac579c365ee296ded1150bef65212b19d8e110658695fab0f859358136931"
+dependencies = [
+ "axum",
+ "metrics",
+ "pin-project-lite",
+ "seiva 0.4.0",
+ "seiva-contract 0.4.0",
+ "seiva-cqrs 0.4.0",
+ "seiva-identity 0.4.0",
+ "seiva-openapi 0.4.0",
+ "seiva-ports 0.4.0",
+ "serde",
+ "serde_ignored",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tower-http",
+ "tower-layer",
+ "tower-service",
+ "tracing",
+]
+
+[[package]]
 name = "seiva-identity"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8f91613f5b1b4e3931335b9a5426fc5340b2d8673696ac528fc88df3dba1f1e"
 dependencies = [
- "jsonwebtoken",
+ "jsonwebtoken 9.3.1",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "seiva-identity"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "601d5bd639ca7f7616ff1f67145e3d88eea7801ba334fe348cf8513233f91c06"
+dependencies = [
+ "jsonwebtoken 10.4.0",
  "serde",
  "serde_json",
  "sha2",
@@ -1145,12 +1303,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "seiva-macros"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "389891157c4767631f71bc1e04589b94c1a6f8878bffbb2778c5691efb97a674"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "seiva-openapi"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ad449d4503914c26b8a03d7e79563c8c97800b79ef5b5e6fac70a0dd1de224bc"
 dependencies = [
- "seiva",
+ "seiva 0.2.6",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "seiva-openapi"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "21fc991e60a2affce49771b62be7a68d2ae7afcb841ccd823f1b41a41558b335"
+dependencies = [
+ "seiva 0.4.0",
  "serde",
  "serde_json",
 ]
@@ -1165,15 +1345,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "seiva-server"
-version = "0.2.6"
+name = "seiva-ports"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f836afa4bda04aa03286229e5fb465206eab710b2e5aaffcaba3f57b8e2b53a1"
+checksum = "2edec98927b4f8ad00a4d26dd487782991435e30d3c496aacadc1ddf76544c1a"
+dependencies = [
+ "async-trait",
+]
+
+[[package]]
+name = "seiva-server"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "402488a70029090ce041b63b8295cd2ab709c05746303391ca265f58507e3957"
 dependencies = [
  "axum",
- "seiva",
+ "seiva 0.4.0",
  "seiva-config",
- "seiva-http",
+ "seiva-http 0.4.0",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -1185,7 +1374,19 @@ version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6aac68f2886390f6df6e3bf0976d0ca52451aad1ccab2fe89f891206f9e850b"
 dependencies = [
- "seiva-ports",
+ "seiva-ports 0.2.6",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "seiva-worker"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f0572d161f48e095627ec7588a0ae52beb0df5b3682535f8c14b19c2a54cf79"
+dependencies = [
+ "metrics",
+ "seiva-ports 0.4.0",
  "tokio",
  "tracing",
 ]
@@ -1309,6 +1510,15 @@ checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
 dependencies = [
  "errno",
  "libc",
+]
+
+[[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+dependencies = [
+ "rand_core 0.6.4",
 ]
 
 [[package]]
@@ -1698,6 +1908,12 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
+
+[[package]]
+name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
@@ -1995,6 +2211,20 @@ name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+dependencies = [
+ "zeroize_derive",
+]
+
+[[package]]
+name = "zeroize_derive"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "zerotrie"

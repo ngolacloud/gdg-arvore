@@ -24,7 +24,7 @@ path = "src/main.rs"
 [dependencies]
 # O seiva dá o ciclo de vida do serviço (bind, saúde, drain no SIGTERM) e as
 # camadas HTTP (request-id, cabeçalhos de segurança, limites).
-seiva-server = "0.2.6"
+seiva-server = "0.4.0"
 seiva-http = "0.2.6"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync", "fs"] }
